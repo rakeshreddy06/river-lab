@@ -48,6 +48,8 @@
   const topbarCaption = document.querySelector(".topbar-caption");
   const mapScaleLabel = document.querySelector(".map-scale span");
   const weatherButtons = [...document.querySelectorAll("[data-rain]")];
+  const seasonButtons = [...document.querySelectorAll("[data-season]")];
+  let lastErosionPaint = -Infinity;
   const history = [];
   const toolButtons = [...document.querySelectorAll("[data-tool]")];
   const layerButtons = [...document.querySelectorAll("[data-view]")];
@@ -461,6 +463,19 @@
     controls.rain.value = button.dataset.rain;
     updateInput("rain");
   });
+  for (const button of seasonButtons) button.addEventListener("click", () => {
+    model.season = button.dataset.season;
+    for (const s of seasonButtons) s.setAttribute("aria-pressed", String(s === button));
+    flatLandStale = true;
+    terrainChanged = true;
+    dirty = true;
+  });
+  byId("erosion").addEventListener("click", () => {
+    model.erosion = !model.erosion;
+    const btn = byId("erosion");
+    btn.setAttribute("aria-pressed", String(model.erosion));
+    btn.textContent = model.erosion ? "Erosion on" : "Erosion off";
+  });
   byId("surge").addEventListener("click", () => {
     model.floodWave();
     terrainChanged = true;
@@ -558,6 +573,11 @@
         model.advance(dt);
         lag -= dt;
         simulated += dt;
+      }
+      if (model.erosion && simulated > 0 && now - lastErosionPaint > 600) {
+        flatLandStale = true;
+        terrainChanged = true;
+        lastErosionPaint = now;
       }
       wildlife.update(elapsed, model);
     }

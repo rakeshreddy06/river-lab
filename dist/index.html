@@ -105,7 +105,10 @@
         <section class="panel">
           <div class="panel-heading">
             <h2>Terrain tools</h2>
-            <button class="button icon-button undo-button" id="undo" disabled aria-label="Undo terrain edit" title="Undo terrain edit (Ctrl+Z)">↶</button>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button class="button sound-toggle" id="erosion" aria-pressed="true" title="Toggle live river erosion and sediment deposition">Erosion on</button>
+              <button class="button icon-button undo-button" id="undo" disabled aria-label="Undo terrain edit" title="Undo terrain edit (Ctrl+Z)">↶</button>
+            </div>
           </div>
           <div class="tool-grid" aria-label="Terrain brushes">
             <button class="tool" data-tool="lower" aria-pressed="true" title="Dig a channel (1)"><i class="tool-icon lower-icon" aria-hidden="true"></i>Lower</button>
@@ -128,6 +131,9 @@
           <div class="slider-group">
             <div class="slider-label"><label for="rain">Rainfall</label><output for="rain" id="rain-value">75 mm/h</output></div>
             <input id="rain" type="range" min="0" max="300" step="5" value="75">
+          </div>
+          <div class="segments weather-presets" aria-label="Season" style="margin:10px 0 0">
+            <button data-season="spring" aria-pressed="false">Spring</button><button data-season="summer" aria-pressed="true">Summer</button><button data-season="autumn" aria-pressed="false">Autumn</button><button data-season="winter" aria-pressed="false">Winter</button>
           </div>
         </section>
         <section class="panel water-panel">

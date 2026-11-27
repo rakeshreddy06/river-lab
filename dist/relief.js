@@ -98,7 +98,7 @@
   uniform highp sampler2D uGrid;
   uniform vec2 uSize;
   uniform vec3 uEye;
-  uniform float uTime, uPreset;
+  uniform float uTime, uPreset, uSeason;
   uniform int uLayer;
   uniform vec3 uBrush;
   in vec2 vCell;
@@ -159,10 +159,18 @@
       float hue = hash(floor(vCell));
       float autumn = hash(floor(vCell) + vec2(19.0, 7.0));
       vec3 branch = mix(vec3(0.055,0.18,0.11), vec3(0.22,0.34,0.15), hue);
-      if (autumn > 0.84 && uPreset < 0.5) branch = mix(branch, vec3(0.56, 0.42, 0.14), 0.72);
+      if (uSeason < 0.5) {
+        branch = mix(vec3(0.11,0.29,0.12), vec3(0.32,0.48,0.18), hue);
+      } else if (uSeason > 1.5 && uSeason < 2.5) {
+        vec3 fallColor = autumn < 0.35 ? vec3(0.68,0.22,0.10) : (autumn < 0.72 ? vec3(0.76,0.46,0.12) : vec3(0.54,0.36,0.11));
+        branch = mix(branch, fallColor, 0.78);
+      } else if (autumn > 0.84 && uPreset < 0.5 && uSeason < 1.5) {
+        branch = mix(branch, vec3(0.56, 0.42, 0.14), 0.72);
+      }
       if (uPreset > 2.5 && uPreset < 3.5) branch = mix(vec3(0.035,0.20,0.08), vec3(0.15,0.36,0.12), hue);
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
       float tips = smoothstep(0.13,0.89,vShade);
+      if (uSeason > 2.5) branch = mix(branch * 0.75, vec3(0.86,0.91,0.96), 0.25 + tips * 0.65);
       vec3 needles = branch * (0.55 + 0.62 * sunlit + 0.30 * tips);
       outColor = vec4(needles * (1.0 - uRain * 0.12), 1);
       return;
@@ -197,6 +205,9 @@
       vec2 uv = (vWorld.xy + 12.0 * vec2(mottling, speckle * 0.12)) / 205.0;
       vec3 photo = texture(uGround, uv).rgb;
       vec3 grass = mix(vec3(0.37,0.44,0.24), vec3(0.59,0.59,0.33), mottling);
+      if (uSeason < 0.5) grass = mix(grass, vec3(0.30,0.52,0.22), 0.48);
+      if (uSeason > 1.5 && uSeason < 2.5) grass = mix(grass, vec3(0.58,0.43,0.20), 0.55);
+      if (uSeason > 2.5) grass = mix(grass, vec3(0.54,0.58,0.56), 0.45);
       grass = mix(grass, vec3(0.14,0.34,0.14), amazonTone * 0.62);
       grass = mix(grass, vec3(0.60,0.44,0.29), grandTone * 0.72);
       vec3 grassland = mix(grass, photo * vec3(1.15,1.22,1.13), 0.78 * uMaterial * (1.0 - 0.55 * grandTone));
@@ -209,7 +220,9 @@
       stone = mix(stone, redRock, grandTone * 0.88);
       vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27 + grandTone * 0.38, 0.0, 1.0));
       float peakSnow = float(uPreset < 0.5) * smoothstep(168.0, 224.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.40, 0.78, grade));
-      float snow = max(peakSnow, himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade)));
+      float springSnow = float(uSeason < 0.5) * smoothstep(118.0, 172.0, height + (mottling - 0.5) * 24.0) * (1.0 - smoothstep(0.40, 0.78, grade));
+      float winterSnow = float(uSeason > 2.5) * smoothstep(16.0, 68.0, height + (mottling - 0.5) * 22.0) * (1.0 - smoothstep(0.46, 0.84, grade));
+      float snow = max(max(peakSnow, max(springSnow, winterSnow)), himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade)));
       dry = mix(dry, vec3(0.90, 0.94, 0.98), snow);
       dry *= mix(1.0, 0.79, uRain);
       float shore = smoothstep(0.01, 0.15, depth) * (1.0 - smoothstep(0.13, 0.32, depth));
@@ -488,7 +501,7 @@
       this.gl = gl;
       this.program = program(gl);
       this.uniforms = Object.fromEntries(
-        ["uSize", "uRight", "uUp", "uEye", "uFrame", "uOffset", "uRelief", "uTime", "uPreset", "uLayer", "uBrush", "uMaterial", "uRain", "uForestPass"]
+        ["uSize", "uRight", "uUp", "uEye", "uFrame", "uOffset", "uRelief", "uTime", "uPreset", "uSeason", "uLayer", "uBrush", "uMaterial", "uRain", "uForestPass"]
           .map((name) => [name, gl.getUniformLocation(this.program, name)])
       );
       this.vertexBuffer = gl.createBuffer();
@@ -691,7 +704,9 @@
       gl.uniform1f(uniforms.uRelief, camera.exaggeration);
       gl.uniform1f(uniforms.uTime, model.time);
       const biome = { canyon: 1, grandcanyon: 2, amazon: 3, himalayas: 4 }[model.name] ?? 0;
+      const season = { spring: 0, summer: 1, autumn: 2, winter: 3 }[model.season] ?? 1;
       gl.uniform1f(uniforms.uPreset, biome);
+      gl.uniform1f(uniforms.uSeason, season);
       gl.uniform1i(uniforms.uLayer, view === "flow" ? 1 : view === "depth" ? 2 : 0);
       gl.uniform3f(uniforms.uBrush, pointer?.x ?? 0, pointer?.y ?? 0, pointer ? radius : 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

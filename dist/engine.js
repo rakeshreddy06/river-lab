@@ -53,7 +53,7 @@
       this.width = width;
       this.height = height;
       this.size = width * height;
-      for (const key of ["bed", "water", "east", "south", "surface", "available", "speedX", "speedY"]) {
+      for (const key of ["bed", "water", "east", "south", "surface", "available", "speedX", "speedY", "sediment"]) {
         this[key] = new Float64Array(this.size);
       }
     }
@@ -63,7 +63,7 @@
       const nextWidth = model.gridWidth ?? 432;
       const nextHeight = model.gridHeight ?? 252;
       if (nextWidth !== this.width || nextHeight !== this.height) this.allocate(nextWidth, nextHeight);
-      const { width, height, bed, water, east, south } = this;
+      const { width, height, bed, water, east, south, sediment } = this;
       this.source = [];
       this.sourceX = Math.floor(0.035 * width);
       this.sourceY = (height - 1) * channelCenter(this.sourceX / (width - 1), name);
@@ -73,11 +73,14 @@
       this.inflow = model.discharge;
       this.rain = model.rain ?? 75;
       this.roughness = model.roughness ?? 0.035;
+      this.season ??= "summer";
+      this.erosion ??= true;
       this.time = 0;
       this.outflow = 0;
       this.waveSpeed = 6;
       east.fill(0);
       south.fill(0);
+      sediment.fill(0);
       const midline = Array.from({ length: width }, (_, x) => (height - 1) * channelCenter(x / (width - 1), name));
       const multiRiver = name === "valley";
       const northTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
@@ -175,8 +178,8 @@
               break;
             }
           }
-          // The downstream end of the domain is open around the channel mouth.
-          if (x === width - 1 && Math.abs(y - this.outletY) <= height * 0.095) {
+          // The downstream east boundary drains freely wherever water reaches it.
+          if (x === width - 1 && water[i] > 0.0001) {
             east[i] = 0.8 * water[i] * Math.sqrt(GRAVITY * water[i]);
           }
         }
@@ -274,11 +277,17 @@
       const { width, height, cell, bed, water, east, south, surface, available } = this;
       const stepInCells = dt / cell;
       const injection = this.inflow * dt / (this.source.length * cell ** 2);
-      const rainDepth = this.rain * dt / 3600000;
+      const rainScale = this.season === "winter" ? 0.25 : 1;
+      const rainDepth = this.rain * rainScale * dt / 3600000;
+      const snowMelt = this.season === "spring" ? 0.000018 * dt : 0;
+      const evap = this.season === "summer" && this.rain === 0 ? 0.000004 * dt : 0;
       for (const i of this.source) water[i] += injection;
       for (let i = 0; i < this.size; i++) {
-        water[i] += rainDepth;
-        surface[i] = bed[i] + water[i];
+        let nextWater = water[i] + rainDepth;
+        if (snowMelt && bed[i] > 95) nextWater += snowMelt;
+        if (evap && nextWater > 0) nextWater = Math.max(0, nextWater - evap);
+        water[i] = nextWater;
+        surface[i] = bed[i] + nextWater;
       }
 
       const drive = GRAVITY * stepInCells;
@@ -290,8 +299,7 @@
             east[i] = this.faceDischarge(i, i + 1, east[i], drive, drag);
           } else {
             const depth = water[i];
-            east[i] = Math.abs(y - this.outletY) <= height * 0.095
-              ? 0.8 * depth * Math.sqrt(GRAVITY * depth) : 0;
+            east[i] = depth > 0.0001 ? 0.8 * depth * Math.sqrt(GRAVITY * depth) : 0;
           }
           if (y < height - 1) south[i] = this.faceDischarge(i, i + width, south[i], drive, drag);
         }
@@ -319,6 +327,47 @@
       this.time += dt;
       this.outflow = this.outletDischarge();
       this.readFlow();
+      if (this.erosion) this.erode(dt);
+    }
+
+    erode(dt) {
+      const { width, height, cell, bed, water, speedX, speedY, sediment } = this;
+      const rate = Math.min(0.18, dt * 0.045);
+      const advect = Math.min(0.45, dt / cell);
+      for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+          const i = y * width + x;
+          const depth = water[i];
+          if (depth < 0.05) continue;
+          const vx = speedX[i];
+          const vy = speedY[i];
+          const speedSq = vx * vx + vy * vy;
+          if (speedSq < 0.04 && sediment[i] <= 0.0001) continue;
+          const capacity = 0.022 * speedSq * Math.min(2.5, depth);
+          const load = sediment[i];
+          if (load < capacity) {
+            const cut = Math.min((capacity - load) * rate, 0.045);
+            if (bed[i] > -40) {
+              bed[i] -= cut;
+              sediment[i] = load + cut;
+            }
+          } else {
+            const drop = Math.min(load, (load - capacity) * rate * 0.8, 0.035);
+            if (bed[i] < 280) {
+              bed[i] += drop;
+              sediment[i] = load - drop;
+            }
+          }
+          // Transport suspended sediment one cell downstream.
+          const moved = sediment[i] * Math.min(0.35, Math.sqrt(speedSq) * advect);
+          if (moved > 0.00005) {
+            const tx = clamp(x + Math.sign(vx), 1, width - 2);
+            const ty = clamp(y + Math.sign(vy), 1, height - 2);
+            sediment[i] -= moved;
+            sediment[ty * width + tx] += moved;
+          }
+        }
+      }
     }
 
     faceDischarge(a, b, previous, drive, drag) {

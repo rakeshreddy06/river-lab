@@ -219,7 +219,8 @@ class WatershedWeather {
       this.rings = [];
       return;
     }
-    if (model.rain < 40) {
+    const winter = model.season === "winter";
+    if (model.rain < (winter ? 120 : 40)) {
       this.nextStrike = this.clock + 2.4;
       this.bolt = null;
     } else if (dt && this.clock >= this.nextStrike) {
@@ -228,25 +229,43 @@ class WatershedWeather {
     }
 
     const mist = ctx.createLinearGradient(0, 0, w * 0.23, h);
-    mist.addColorStop(0, 'rgba(93,111,132,' + (0.37 * intensity) + ')');
-    mist.addColorStop(1, 'rgba(30,45,59,' + (0.12 * intensity) + ')');
+    mist.addColorStop(0, winter ? 'rgba(176,196,216,' + (0.28 * intensity) + ')' : 'rgba(93,111,132,' + (0.37 * intensity) + ')');
+    mist.addColorStop(1, winter ? 'rgba(130,152,175,' + (0.10 * intensity) + ')' : 'rgba(30,45,59,' + (0.12 * intensity) + ')');
     ctx.fillStyle = mist;
     ctx.fillRect(0, 0, w, h);
-    const count = Math.min(this.drops.length, Math.ceil(w * h / 1200 * intensity * (reduced ? 0.16 : 1)));
-    for (let layer = 0; layer < 3; layer++) {
-      ctx.beginPath();
-      ctx.strokeStyle = 'rgba(212,231,241,' + (0.14 + 0.064 * layer) + ')';
-      ctx.lineWidth = 0.55 + layer * 0.22;
-      for (let i = layer; i < count; i += 3) {
-        const drop = this.drops[i];
-        const speed = (0.48 + drop.near * 0.74) * (reduced ? 0.4 : 1);
-        const y = ((drop.y + this.clock * speed) % 1) * (h + 25) - 15;
-        const x = ((drop.x + this.clock * speed * 0.082) % 1) * (w + 25) - 15;
-        const length = 4 + drop.near * 10;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + length * 0.21, y + length);
+    const count = Math.min(this.drops.length, Math.ceil(w * h / (winter ? 2100 : 1200) * intensity * (reduced ? 0.16 : 1)));
+    if (winter) {
+      for (let layer = 0; layer < 3; layer++) {
+        ctx.fillStyle = 'rgba(242,248,255,' + (0.36 + 0.16 * layer) + ')';
+        ctx.beginPath();
+        for (let i = layer; i < count; i += 3) {
+          const drop = this.drops[i];
+          const speed = (0.09 + drop.near * 0.14) * (reduced ? 0.4 : 1);
+          const y = ((drop.y + this.clock * speed) % 1) * (h + 20) - 10;
+          const sway = Math.sin(this.clock * 1.8 + drop.x * 24 + layer) * 0.012;
+          const x = ((drop.x + this.clock * speed * 0.12 + sway + 1) % 1) * (w + 20) - 10;
+          const r = 1.1 + drop.near * 1.9;
+          ctx.moveTo(x + r, y);
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+        }
+        ctx.fill();
       }
-      ctx.stroke();
+    } else {
+      for (let layer = 0; layer < 3; layer++) {
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(212,231,241,' + (0.14 + 0.064 * layer) + ')';
+        ctx.lineWidth = 0.55 + layer * 0.22;
+        for (let i = layer; i < count; i += 3) {
+          const drop = this.drops[i];
+          const speed = (0.48 + drop.near * 0.74) * (reduced ? 0.4 : 1);
+          const y = ((drop.y + this.clock * speed) % 1) * (h + 25) - 15;
+          const x = ((drop.x + this.clock * speed * 0.082) % 1) * (w + 25) - 15;
+          const length = 4 + drop.near * 10;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + length * 0.21, y + length);
+        }
+        ctx.stroke();
+      }
     }
     for (let i = 0; i < Math.ceil(dt * 2100 * intensity); i++) {
       const index = Math.floor(Math.random() * model.size);

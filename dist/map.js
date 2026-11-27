@@ -99,13 +99,18 @@
           const canopyBoost = name === "amazon" ? 1.45 : name === "grandcanyon" ? 0.18 : 1;
           const canopy = clamp((vegetation - (name === "amazon" ? 0.32 : 0.55)) * 68, 0, 37) * canopyBoost * clamp((100 - elevation) / 55, 0, 1);
           const stone = clamp((Math.hypot(dx, dy) - 2.2) * 0.07, 0, 0.38);
-          const snow = name === "himalayas" ? clamp((elevation - 115) / 55, 0, 0.88)
-            : (name === "valley" ? clamp((elevation - 180) / 55, 0, 0.78) : 0);
+          const season = this.model.season ?? "summer";
+          const autumnShift = season === "autumn" ? 24 : 0;
+          const snow = season === "winter"
+            ? clamp((elevation - 22) / 48, 0, 0.88)
+            : (name === "himalayas" ? clamp((elevation - 115) / 55, 0, 0.88)
+              : (season === "spring" ? clamp((elevation - 125) / 55, 0, 0.80)
+                : (name === "valley" ? clamp((elevation - 180) / 55, 0, 0.78) : 0)));
           const strata = name === "grandcanyon" ? 0.88 + 0.12 * Math.sin(elevation * 0.32) : 1;
           const shaded = clamp(lighting, 0.40, 1.36) * (1 - 0.17 * contour) * strata;
-          const r = mix(mix(low[1], high[1], t) - canopy * 1.42 + earth, 160, stone) * shaded + micro;
-          const g = mix(mix(low[2], high[2], t) - canopy * 0.9, 153, stone) * shaded + micro;
-          const b = mix(mix(low[3], high[3], t) - canopy * 0.38 + earth * 0.24, 133, stone) * shaded + micro * 0.72;
+          const r = mix(mix(low[1], high[1], t) - canopy * 1.42 + earth + autumnShift, 160, stone) * shaded + micro;
+          const g = mix(mix(low[2], high[2], t) - canopy * 0.9 - autumnShift * 0.3, 153, stone) * shaded + micro;
+          const b = mix(mix(low[3], high[3], t) - canopy * 0.38 + earth * 0.24 - autumnShift * 0.6, 133, stone) * shaded + micro * 0.72;
           pixels[pixel * 4] = mix(r, 238, snow);
           pixels[pixel * 4 + 1] = mix(g, 244, snow);
           pixels[pixel * 4 + 2] = mix(b, 250, snow);
