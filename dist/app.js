@@ -153,9 +153,9 @@
     placeMarker("outlet", model.width - 4, model.outletY);
     const reliefWidth = relief ? (2 * relief.camera.frame[0] / relief.camera.right[0]) * (model.cell / 4) : model.width * model.cell;
     const mapWidth = reliefActive ? reliefWidth : model.width * model.cell;
-    const scaleMeters = model.cell >= 8 ? 250 : 100;
+    const scaleMeters = model.cell >= 50 ? 5000 : model.cell >= 8 ? 250 : 100;
     viewport.querySelector(".map-scale").style.width = clamp(scaleMeters * 100 / mapWidth, 4, 24) + "%";
-    if (mapScaleLabel) mapScaleLabel.textContent = scaleMeters + " m";
+    if (mapScaleLabel) mapScaleLabel.textContent = scaleMeters >= 1000 ? (scaleMeters / 1000) + " km" : scaleMeters + " m";
   }
 
   function chooseCamera(useRelief) {
@@ -196,6 +196,9 @@
 
   function reset() {
     model.reset(preset.value);
+    viewport.style.setProperty("--map-aspect", `${model.width} / ${model.height}`);
+    map.resize();
+    relief?.resize();
     weather.reset();
     wildlife.reset(model);
     map.tracers.length = 0;
@@ -203,6 +206,13 @@
     undo.disabled = true;
     stroke = null;
     lag = 0;
+    const macro = model.cell >= 50;
+    controls.inflow.max = macro ? 30000 : 300;
+    controls.inflow.step = macro ? 250 : 5;
+    controls.radius.min = macro ? 250 : 8;
+    controls.radius.max = macro ? 4000 : 160;
+    controls.radius.step = macro ? 50 : 4;
+    controls.radius.value = macro ? 1000 : 28;
     for (const id of ["inflow", "rain", "roughness"]) controls[id].value = model[id];
     for (const id of Object.keys(controls)) updateInput(id);
     relief?.fit();
@@ -474,7 +484,8 @@
     previousFrame = now;
     let simulated = 0;
     if (running) {
-      lag = Math.min(0.4, lag + elapsed * timeScale);
+      const rate = model.cell / 4;
+      lag = Math.min(0.4 * rate, lag + elapsed * timeScale * rate);
       for (let step = 0; step < 12; step++) {
         const dt = model.stableStep();
         if (lag < dt) break;

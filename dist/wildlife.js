@@ -82,7 +82,7 @@
     update(dt, model) {
       if (!dt || !this.animals.length) return;
       const { width, height, bed, water } = model;
-      const stepScale = 4 / model.cell;
+      const stepScale = 1.15;
 
       for (const animal of this.animals) {
         if (animal.pause > 0) {

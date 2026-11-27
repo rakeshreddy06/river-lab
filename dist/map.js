@@ -21,12 +21,20 @@
       this.scale = 4;
       this.view = "terrain";
       this.tracers = [];
-      for (const canvas of [land, surface]) {
-        canvas.width = model.width * this.scale;
-        canvas.height = model.height * this.scale;
-      }
       this.terrain = land.getContext("2d", { alpha: false });
       this.overlay = surface.getContext("2d");
+      this.waterCanvas = document.createElement("canvas");
+      this.waterContext = this.waterCanvas.getContext("2d");
+      this.resize();
+    }
+
+    resize() {
+      const { model, land, surface, scale } = this;
+      if (this.waterCanvas.width === model.width && this.waterCanvas.height === model.height) return;
+      for (const canvas of [land, surface]) {
+        canvas.width = model.width * scale;
+        canvas.height = model.height * scale;
+      }
       this.landImage = this.terrain.createImageData(land.width, land.height);
       this.landDetail = new Float32Array(land.width * land.height);
       for (let y = 0; y < land.height; y++) {
@@ -35,11 +43,10 @@
           this.landDetail[y * land.width + x] = terrainPattern + 6 * (grain(x, y, 8) - 0.5);
         }
       }
-      this.waterCanvas = document.createElement("canvas");
       this.waterCanvas.width = model.width;
       this.waterCanvas.height = model.height;
-      this.waterContext = this.waterCanvas.getContext("2d");
       this.waterImage = this.waterContext.createImageData(model.width, model.height);
+      this.tracers.length = 0;
     }
 
     prepareGround() {

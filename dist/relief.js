@@ -361,7 +361,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = name === "valley" ? 1.18 : 2.35;
+      this.zoom = name === "valley" ? 1.08 : 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];
@@ -451,34 +451,21 @@
       if (!gl) throw new Error("WebGL 2 is unavailable");
       this.gl = gl;
       this.program = program(gl);
-      const { width, height, size } = model;
-      const { vertices, indices } = mesh(width, height);
-      this.count = indices.length;
-      this.data = new Float32Array(size * 4);
       this.uniforms = Object.fromEntries(
         ["uSize", "uRight", "uUp", "uEye", "uFrame", "uOffset", "uRelief", "uTime", "uPreset", "uLayer", "uBrush", "uMaterial", "uRain", "uForestPass"]
           .map((name) => [name, gl.getUniformLocation(this.program, name)])
       );
-      const vertexBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      this.vertexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
       const location = gl.getAttribLocation(this.program, "aCell");
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
-      const indexBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      this.indexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
 
-      this.texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.texture);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
+      this.texture = null;
       gl.useProgram(this.program);
       gl.uniform1i(gl.getUniformLocation(this.program, "uGrid"), 0);
-      gl.uniform2f(this.uniforms.uSize, width, height);
       this.ground = gl.createTexture();
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, this.ground);
@@ -494,7 +481,37 @@
       gl.clearColor(0, 0, 0, 0);
       this.initTrees();
       this.initAnimals();
+      this.resize();
       this.fit();
+    }
+
+    resize() {
+      const { gl, model } = this;
+      const { width, height, size } = model;
+      if (this.gridWidth === width && this.gridHeight === height) return;
+      this.gridWidth = width;
+      this.gridHeight = height;
+      const { vertices, indices } = mesh(width, height);
+      this.count = indices.length;
+      this.data = new Float32Array(size * 4);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      if (this.texture) gl.deleteTexture(this.texture);
+      this.texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, width, height);
+      gl.useProgram(this.program);
+      gl.uniform2f(this.uniforms.uSize, width, height);
+      this.populateTrees();
+      this.uploaded = false;
     }
 
     initTrees() {
@@ -521,6 +538,18 @@
       gl.vertexAttribPointer(position, 3, gl.FLOAT, false, 0, 0);
       this.treeVertices = geometry.length / 3;
 
+      this.treeInstancesBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.treeInstancesBuffer);
+      const location = gl.getAttribLocation(this.program, "aTree");
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(location, 1);
+      gl.bindVertexArray(null);
+      this.treeCount = 0;
+    }
+
+    populateTrees() {
+      const { gl, model } = this;
       const { grain, noise } = RiverPhysics;
       const instances = [];
       for (let y = 2; y < model.height - 2; y += 2) {
@@ -530,15 +559,9 @@
           instances.push(x + grain(x,y,1) * 1.8, y + grain(x,y,2) * 1.8, 7 + 12 * grain(x,y,3));
         }
       }
-      const instancesBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, instancesBuffer);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.treeInstancesBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(instances), gl.STATIC_DRAW);
-      const location = gl.getAttribLocation(this.program, "aTree");
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribDivisor(location, 1);
       this.treeCount = instances.length / 3;
-      gl.bindVertexArray(null);
     }
 
     initAnimals() {
@@ -589,6 +612,7 @@
     }
 
     draw(view, pointer, radius, upload, wildlife) {
+      this.resize();
       const { gl, uniforms, model, canvas, camera } = this;
       const scale = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(6000000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       const width = Math.round(canvas.clientWidth * scale);
