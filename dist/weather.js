@@ -11,6 +11,8 @@ class WatershedWeather {
     this.audio = null;
     this.rumbling = new Set();
     this.enabled = true;
+    this.heardStrike = false;
+    this.onAudioChange = null;
     this.reset();
   }
 
@@ -42,25 +44,35 @@ class WatershedWeather {
       this.rainGain.gain.value = 0;
       this.rainSource.connect(this.filter).connect(this.rainGain).connect(this.audio.destination);
       this.rainSource.start();
+      this.audio.addEventListener("statechange", () => this.onAudioChange?.());
     }
     return true;
+  }
+
+  isSoundRunning() {
+    return this.enabled && Boolean(this.audio) && this.audio.state === "running";
   }
 
   async startSound() {
     if (!this.enabled || !this.ensureAudio()) return false;
     if (this.audio.state !== "running") await this.audio.resume();
+    if (this.audio.state === "running" && !this.heardStrike && this.nextStrike - this.clock > 0.8) {
+      this.nextStrike = this.clock + 0.5;
+    }
+    this.onAudioChange?.();
     return this.audio.state === "running";
   }
 
   async toggleSound() {
-    if (!this.enabled) {
+    if (!this.isSoundRunning()) {
       this.enabled = true;
       await this.startSound();
     } else {
       this.enabled = false;
       this.stopThunder();
+      this.onAudioChange?.();
     }
-    return this.enabled;
+    return this.isSoundRunning();
   }
 
   stopThunder() {
@@ -84,7 +96,8 @@ class WatershedWeather {
       points.push([points[i - 1][0] + (Math.random() - 0.5) * 0.029, endY * i / 13]);
     }
     this.bolt = { points, when: this.clock };
-    if (!this.enabled || !this.audio || this.audio.state !== "running") return;
+    if (!this.isSoundRunning()) return;
+    this.heardStrike = true;
     const ctx = this.audio;
     const start = ctx.currentTime + 0.7 + endY * 3;
     const source = ctx.createBufferSource();

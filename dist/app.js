@@ -370,18 +370,25 @@
     controls.rain.value = button.dataset.rain;
     updateInput("rain");
   });
-  byId("sound").addEventListener("click", async () => {
-    const button = byId("sound");
-    button.disabled = true;
+  const soundButton = byId("sound");
+  function syncSoundButton() {
+    const active = weather.isSoundRunning();
+    soundButton.setAttribute("aria-pressed", String(active));
+    if (!weather.enabled) soundButton.textContent = "Sound off";
+    else if (active) soundButton.textContent = "Sound on";
+    else soundButton.textContent = "Tap for sound";
+  }
+
+  soundButton.addEventListener("click", async () => {
+    soundButton.disabled = true;
     try {
-      const enabled = await weather.toggleSound();
-      button.setAttribute("aria-pressed", String(enabled));
-      button.textContent = enabled ? "Sound on" : "Sound off";
+      await weather.toggleSound();
       weather.soundLevel(model.rain, running && !document.hidden);
+      syncSoundButton();
     } catch {
-      button.textContent = "Retry sound";
+      soundButton.textContent = "Retry sound";
     } finally {
-      button.disabled = false;
+      soundButton.disabled = false;
     }
   });
   document.addEventListener("visibilitychange", () => weather.soundLevel(model.rain, running && !document.hidden));
@@ -487,23 +494,32 @@
   reset();
   chooseCamera(Boolean(relief));
   setPlaying(running);
-  const unlockSound = async () => {
+  const unlockEvents = ["pointerdown", "touchend", "click", "keydown"];
+  const clearUnlock = () => {
+    for (const type of unlockEvents) document.removeEventListener(type, unlockSound, true);
+  };
+  const unlockSound = async (event) => {
+    if (event?.target?.closest?.("#sound")) return;
     if (!weather.enabled) {
-      document.removeEventListener("pointerdown", unlockSound, true);
-      document.removeEventListener("keydown", unlockSound, true);
+      clearUnlock();
       return;
     }
     try {
       if (await weather.startSound()) {
         weather.soundLevel(model.rain, running && !document.hidden);
-        document.removeEventListener("pointerdown", unlockSound, true);
-        document.removeEventListener("keydown", unlockSound, true);
+        clearUnlock();
       }
     } catch {}
+    syncSoundButton();
   };
+  weather.onAudioChange = () => {
+    weather.soundLevel(model.rain, running && !document.hidden);
+    syncSoundButton();
+    if (weather.isSoundRunning()) clearUnlock();
+  };
+  syncSoundButton();
   unlockSound();
-  document.addEventListener("pointerdown", unlockSound, true);
-  document.addEventListener("keydown", unlockSound, true);
+  for (const type of unlockEvents) document.addEventListener(type, unlockSound, { capture: true, passive: true });
   new ResizeObserver(() => { dirty = true; }).observe(viewport);
   requestAnimationFrame(frame);
 })();
