@@ -129,7 +129,7 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height:
 input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fffffa; background: var(--green); box-shadow: 0 0 0 1px #326349; }
 input:disabled, input:disabled + * { opacity: .5; }
 .speed-control { margin-top: 8px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; font-size: .875rem; gap: 7px; }
-.speed-control button { padding: 4px 9px; }
+.speed-control button { padding: 4px 7px; font-size: .8rem; }
 .tip { display: flex; align-items: flex-start; gap: 8px; color: #455a44; padding: 9px 12px; border-radius: 9px; background: #eaf0e3; font-size: .8rem; line-height: 1.45; }
 .tip p { margin: 0; }
 .tip-icon { width: 15px; height: 15px; border: 1px solid #658065; border-radius: 50%; display: grid; place-items: center; font: 700 .68rem Georgia,serif; flex: none; margin-top: 2px; }

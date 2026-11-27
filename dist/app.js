@@ -92,9 +92,13 @@
     stats[1].textContent = formats.one.format(model.outflow);
     stats[2].textContent = formats.one.format(model.peak);
     stats[3].textContent = formats.whole.format(model.volume());
-    const minutes = Math.floor(model.time / 60);
-    const seconds = Math.floor(model.time % 60);
-    time.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0") + " sim time";
+    const totalSeconds = Math.floor(model.time);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    time.textContent = hours > 0
+      ? hours + "h " + String(minutes).padStart(2, "0") + "m sim time"
+      : String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0") + " sim time";
   }
 
   function updateProbe() {
@@ -566,8 +570,9 @@
     let simulated = 0;
     if (running) {
       const rate = model.cell / 4;
-      lag = Math.min(0.4 * rate, lag + elapsed * timeScale * rate);
-      const maxSteps = model.size > 200000 ? 6 : 12;
+      const lagCap = Math.max(0.4, timeScale * 0.08) * rate;
+      lag = Math.min(lagCap, lag + elapsed * timeScale * rate);
+      const maxSteps = Math.min(model.size > 200000 ? 18 : 36, Math.max(6, Math.ceil(timeScale * 0.6)));
       for (let step = 0; step < maxSteps; step++) {
         const dt = model.stableStep();
         if (lag < dt) break;
