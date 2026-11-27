@@ -24,18 +24,19 @@
   }
 
   const landscapes = {
-    valley: { seed: 3, relief: 92, slope: 24, bank: 1.0, width: 1.07, discharge: 32 },
+    valley: { seed: 3, relief: 148, slope: 34, bank: 1.25, width: 1.15, discharge: 185, cell: 10, depth: 1.35, lakes: true },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
-    plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24 },
+    plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24, lakes: true },
     grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
-    amazon: { seed: 77, relief: 16, slope: 6, bank: 0.55, width: 2.15, discharge: 115, roughness: 0.032, depth: 1.25 },
-    himalayas: { seed: 91, relief: 235, slope: 48, bank: 2.4, width: 0.72, discharge: 54, roughness: 0.042 }
+    amazon: { seed: 77, relief: 16, slope: 6, bank: 0.55, width: 2.15, discharge: 115, roughness: 0.032, depth: 1.25, lakes: true },
+    himalayas: { seed: 91, relief: 235, slope: 48, bank: 2.4, width: 0.72, discharge: 54, roughness: 0.042, lakes: true }
   };
 
   function channelCenter(x, name) {
-    const bend = Math.sin(TAU * (1.7 * x - 0.15));
+    const freq = name === "valley" ? 2.65 : 1.7;
+    const bend = Math.sin(TAU * (freq * x - 0.15));
     const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : 0.13;
+    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "valley" ? 0.165 : name === "plain" ? 0.157 : 0.13;
     const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
     return 0.31 + 0.41 * x + amplitude * bend + 0.036 * riffle + oxbow;
   }
@@ -60,6 +61,7 @@
       this.sourceY = (height - 1) * channelCenter(this.sourceX / (width - 1), name);
       this.outletY = (height - 1) * channelCenter(1, name);
       this.name = name;
+      this.cell = model.cell ?? 4;
       this.inflow = model.discharge;
       this.rain = model.rain ?? 75;
       this.roughness = model.roughness ?? 0.035;
@@ -110,8 +112,84 @@
           }
         }
       }
+      if (model.lakes) this.carveLakes(name, midline, model.seed);
       this.readFlow();
       this.outflow = this.outletDischarge();
+    }
+
+    carveLakes(name, midline, seed) {
+      const { width, height, bed, water } = this;
+      const specs = name === "valley"
+        ? [
+          { u: 0.22, side: 1, offset: 25, rx: 19, ry: 12, depth: 5.2 },
+          { u: 0.43, side: -1, offset: 26, rx: 22, ry: 13, depth: 5.6 },
+          { u: 0.64, side: 1, offset: 24, rx: 20, ry: 12, depth: 5.0 },
+          { u: 0.82, side: -1, offset: 22, rx: 16, ry: 11, depth: 4.5 }
+        ]
+        : name === "amazon"
+          ? [
+            { u: 0.30, side: 1, offset: 27, rx: 18, ry: 10, depth: 3.4 },
+            { u: 0.57, side: -1, offset: 26, rx: 20, ry: 11, depth: 3.6 },
+            { u: 0.79, side: 1, offset: 23, rx: 15, ry: 9, depth: 3.1 }
+          ]
+          : name === "himalayas"
+            ? [
+              { u: 0.36, side: 1, offset: 21, rx: 13, ry: 9, depth: 4.2 },
+              { u: 0.68, side: -1, offset: 22, rx: 14, ry: 9, depth: 4.4 }
+            ]
+            : [
+              { u: 0.34, side: 1, offset: 24, rx: 16, ry: 10, depth: 3.2 },
+              { u: 0.68, side: -1, offset: 24, rx: 17, ry: 10, depth: 3.4 }
+            ];
+
+      for (let idx = 0; idx < specs.length; idx++) {
+        const spec = specs[idx];
+        const cx = Math.round(spec.u * (width - 1));
+        const cy = clamp(Math.round(midline[cx] + spec.side * spec.offset), spec.ry + 6, height - spec.ry - 7);
+        let floor = Infinity;
+        for (let y = cy - spec.ry; y <= cy + spec.ry; y++) {
+          for (let x = cx - spec.rx; x <= cx + spec.rx; x++) {
+            const dx = (x - cx) / spec.rx;
+            const dy = (y - cy) / spec.ry;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 0.72) floor = Math.min(floor, bed[y * width + x]);
+          }
+        }
+        const basinLevel = floor - spec.depth * 0.45;
+        for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
+          for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
+            if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
+            const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
+            const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
+            if (dist >= 1) continue;
+            const i = y * width + x;
+            const bowl = (1 - dist * dist) ** 1.6;
+            const target = basinLevel - spec.depth * 0.55 * bowl;
+            bed[i] = mix(bed[i], Math.min(bed[i], target), bowl);
+          }
+        }
+        let rim = Infinity;
+        for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
+          for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
+            if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
+            const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
+            const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
+            if (dist >= 0.9 && dist <= 1.08) rim = Math.min(rim, bed[y * width + x]);
+          }
+        }
+        const surface = rim - 0.15;
+        for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
+          for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
+            if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
+            const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
+            const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
+            if (dist < 1) {
+              const i = y * width + x;
+              water[i] = Math.max(water[i], surface - bed[i]);
+            }
+          }
+        }
+      }
     }
 
     stableStep() {

@@ -7,13 +7,15 @@
 
   in vec3 aCell;
   in vec3 aTree;
+  in vec4 aAnimal;
   uniform int uForestPass;
   out float vTree;
+  out float vAnimal;
   uniform highp sampler2D uGrid;
   uniform vec2 uSize;
   uniform vec3 uRight, uUp, uEye;
   uniform vec2 uFrame, uOffset;
-  uniform float uRelief, uPreset;
+  uniform float uRelief, uPreset, uTime;
 
   out vec2 vCell;
   out vec3 vWorld;
@@ -23,6 +25,27 @@
 
   void main() {
     vTree = 0.0;
+    vAnimal = 0.0;
+    if (uForestPass == 2) {
+      vec4 base = texelFetch(uGrid, ivec2(aAnimal.xy + 0.5), 0);
+      float kind = floor(aAnimal.w / 10.0);
+      float size = (aAnimal.w - kind * 10.0) * 6.2;
+      float bob = abs(sin(uTime * 4.5 + aAnimal.x * 1.7 + aAnimal.y)) * 0.22;
+      float c = cos(aAnimal.z);
+      float s = sin(aAnimal.z);
+      mat2 rot = mat2(c, s, -s, c);
+      vec2 xy = (aAnimal.xy - (uSize - 1.0) * 0.5) * 4.0 + rot * aCell.xy * size;
+      vec3 world = vec3(xy, base.r * uRelief + (aCell.z * size) + bob);
+      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 1600.0, 1.0);
+      if (base.g > 0.12) gl_Position = vec4(3,3,3,1);
+      vWorld = world;
+      vCell = aAnimal.xy;
+      vAnimal = 1.0;
+      vWall = 0.0;
+      vShade = kind;
+      vNormal = vec3(rot * aCell.xy, max(0.25, aCell.z));
+      return;
+    }
     if (uForestPass == 1) {
       vec4 base = texelFetch(uGrid, ivec2(aTree.xy + 0.5), 0);
       float spin = aTree.z * 5.3;
@@ -82,6 +105,7 @@
   in vec3 vWorld;
   in float vWall;
   in float vTree;
+  in float vAnimal;
   in float vShade;
   in vec3 vNormal;
   uniform sampler2D uGround;
@@ -123,6 +147,13 @@
     const vec3 sun = vec3(-0.708, -0.501, 0.496);
     vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (dot(normal, uEye) < 0.0) normal = -normal;
+    if (vAnimal > 0.5) {
+      vec3 coat = vShade < 0.5 ? vec3(0.95, 0.93, 0.87)
+        : (vShade < 1.5 ? vec3(0.73, 0.48, 0.29) : vec3(0.35, 0.25, 0.19));
+      float sunlit = max(0.0, dot(normalize(vNormal), sun));
+      outColor = vec4(coat * (0.58 + 0.52 * sunlit) * (1.0 - uRain * 0.14), 1.0);
+      return;
+    }
     if (vTree > 0.5) {
       float hue = hash(floor(vCell));
       vec3 branch = mix(vec3(0.065,0.17,0.117), vec3(0.21,0.31,0.163), hue);
@@ -309,7 +340,8 @@
 
     fit(aspect) {
       const { width, height, name, bed } = this.model;
-      this.exaggeration = name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43;
+      this.exaggeration = name === "valley" ? 1.12
+        : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -329,7 +361,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = 2.35;
+      this.zoom = name === "valley" ? 1.18 : 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];
@@ -461,6 +493,7 @@
       gl.enable(gl.DEPTH_TEST);
       gl.clearColor(0, 0, 0, 0);
       this.initTrees();
+      this.initAnimals();
       this.fit();
     }
 
@@ -508,11 +541,54 @@
       gl.bindVertexArray(null);
     }
 
+    initAnimals() {
+      const { gl } = this;
+      this.animalArray = gl.createVertexArray();
+      gl.bindVertexArray(this.animalArray);
+      const geometry = [];
+      const addBox = (cx, cy, cz, sx, sy, sz) => {
+        const x0 = cx - sx, x1 = cx + sx, y0 = cy - sy, y1 = cy + sy, z0 = cz - sz, z1 = cz + sz;
+        const quads = [
+          [[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],
+          [[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[x1,y0,z0]],
+          [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]],
+          [[x1,y1,z0],[x0,y1,z0],[x0,y1,z1],[x1,y1,z1]],
+          [[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]],
+          [[x0,y1,z0],[x0,y0,z0],[x0,y0,z1],[x0,y1,z1]]
+        ];
+        for (const [a, b, c, d] of quads) geometry.push(...a, ...b, ...c, ...a, ...c, ...d);
+      };
+      addBox(0.0, 0.0, 0.42, 0.42, 0.16, 0.16);   // torso
+      addBox(0.42, 0.0, 0.64, 0.12, 0.10, 0.18);  // neck
+      addBox(0.56, 0.0, 0.78, 0.14, 0.11, 0.10);  // head
+      addBox(0.48, 0.08, 0.92, 0.05, 0.03, 0.08); // left horn/ear
+      addBox(0.48, -0.08, 0.92, 0.05, 0.03, 0.08);// right horn/ear
+      for (const lx of [-0.28, 0.28]) {
+        for (const ly of [-0.10, 0.10]) addBox(lx, ly, 0.16, 0.06, 0.05, 0.16);
+      }
+      const meshBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry), gl.STATIC_DRAW);
+      const pos = gl.getAttribLocation(this.program, "aCell");
+      gl.enableVertexAttribArray(pos);
+      gl.vertexAttribPointer(pos, 3, gl.FLOAT, false, 0, 0);
+      this.animalVertices = geometry.length / 3;
+
+      this.animalBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.animalBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(64 * 4), gl.DYNAMIC_DRAW);
+      const inst = gl.getAttribLocation(this.program, "aAnimal");
+      gl.enableVertexAttribArray(inst);
+      gl.vertexAttribPointer(inst, 4, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(inst, 1);
+      gl.bindVertexArray(null);
+    }
+
     fit() {
       this.camera.fit(this.model.width / this.model.height);
     }
 
-    draw(view, pointer, radius, upload) {
+    draw(view, pointer, radius, upload, wildlife) {
       const { gl, uniforms, model, canvas, camera } = this;
       const scale = Math.min(window.devicePixelRatio || 1, 2.5, Math.sqrt(6000000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       const width = Math.round(canvas.clientWidth * scale);
@@ -562,6 +638,16 @@
         gl.uniform1i(uniforms.uForestPass, 1);
         gl.bindVertexArray(this.treeArray);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, this.treeVertices, this.treeCount);
+        if (wildlife) {
+          const count = wildlife.packInstances(model.time);
+          if (count > 0) {
+            gl.uniform1i(uniforms.uForestPass, 2);
+            gl.bindVertexArray(this.animalArray);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.animalBuffer);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, wildlife.buffer.subarray(0, count * 4));
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, this.animalVertices, count);
+          }
+        }
         gl.bindVertexArray(null);
       }
     }

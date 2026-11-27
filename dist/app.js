@@ -44,6 +44,9 @@
   };
 
   const weather = new WatershedWeather(byId("weather-fx"));
+  const wildlife = new MountainWildlife(44);
+  const topbarCaption = document.querySelector(".topbar-caption");
+  const mapScaleLabel = document.querySelector(".map-scale span");
   const weatherButtons = [...document.querySelectorAll("[data-rain]")];
   const history = [];
   const toolButtons = [...document.querySelectorAll("[data-tool]")];
@@ -148,8 +151,11 @@
   function placeMapLabels() {
     placeMarker("inlet", model.sourceX, model.sourceY);
     placeMarker("outlet", model.width - 4, model.outletY);
-    const mapWidth = reliefActive ? 2 * relief.camera.frame[0] / relief.camera.right[0] : model.width * model.cell;
-    viewport.querySelector(".map-scale").style.width = (10000 / mapWidth) + "%";
+    const reliefWidth = relief ? (2 * relief.camera.frame[0] / relief.camera.right[0]) * (model.cell / 4) : model.width * model.cell;
+    const mapWidth = reliefActive ? reliefWidth : model.width * model.cell;
+    const scaleMeters = model.cell >= 8 ? 250 : 100;
+    viewport.querySelector(".map-scale").style.width = clamp(scaleMeters * 100 / mapWidth, 4, 24) + "%";
+    if (mapScaleLabel) mapScaleLabel.textContent = scaleMeters + " m";
   }
 
   function chooseCamera(useRelief) {
@@ -180,9 +186,18 @@
     }
   }
 
+  function updateScaleLabel() {
+    if (topbarCaption) {
+      const kmW = (model.width * model.cell / 1000).toFixed(2);
+      const kmH = (model.height * model.cell / 1000).toFixed(2);
+      topbarCaption.textContent = `${kmW} × ${kmH} km watershed`;
+    }
+  }
+
   function reset() {
     model.reset(preset.value);
     weather.reset();
+    wildlife.reset(model);
     map.tracers.length = 0;
     history.length = 0;
     undo.disabled = true;
@@ -191,6 +206,7 @@
     for (const id of ["inflow", "rain", "roughness"]) controls[id].value = model[id];
     for (const id of Object.keys(controls)) updateInput(id);
     relief?.fit();
+    updateScaleLabel();
     placeMapLabels();
     terrainChanged = true;
     flatLandStale = true;
@@ -466,12 +482,13 @@
         lag -= dt;
         simulated += dt;
       }
+      wildlife.update(elapsed, model);
     }
     if (dirty || (running && model.rain > 0)) weather.draw(running ? elapsed : 0, model, mapLocation);
-    if (dirty || terrainChanged || simulated > 0) {
+    if (dirty || terrainChanged || simulated > 0 || running) {
       const radius = Number(controls.radius.value) / model.cell;
       if (reliefActive) {
-        relief.draw(map.view, pointer, tool === "inspect" ? 0.85 : radius, terrainChanged || simulated > 0);
+        relief.draw(map.view, pointer, tool === "inspect" ? 0.85 : radius, terrainChanged || simulated > 0, wildlife);
         if (terrainChanged || simulated > 0) placeMapLabels();
         map.overlay.clearRect(0, 0, surface.width, surface.height);
         if (map.view === "flow") map.drawArrows(relief.camera);
@@ -480,6 +497,7 @@
         else if (dirtyLand) map.drawLand(dirtyLand);
         flatLandStale = false;
         map.drawWater(simulated);
+        if (map.view === "terrain") wildlife.draw2D(map.overlay, map.scale);
         if (pointer) map.drawBrush(pointer, radius, tool);
       }
       if (dirty || now - lastReadout > 140) {
@@ -495,10 +513,14 @@
     }
   }
 
+  document.body.classList.add("expanded");
+  byId("expand").setAttribute("aria-pressed", "true");
+  byId("expand").textContent = "Compact map";
   chooseTool(tool);
   initRelief();
   reset();
   chooseCamera(Boolean(relief));
+  updateScaleLabel();
   setPlaying(running);
   const unlockEvents = ["pointerdown", "touchend", "click", "keydown"];
   const clearUnlock = () => {
