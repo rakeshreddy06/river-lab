@@ -539,6 +539,10 @@
     timeScale = Number(button.dataset.speed);
     for (const speed of speedButtons) speed.setAttribute("aria-pressed", String(speed === button));
   });
+  byId("new-map").addEventListener("click", () => {
+    model.seed = (model.seed ?? 7) + 13;
+    reset();
+  });
   byId("reset").addEventListener("click", reset);
   undo.addEventListener("click", undoEdit);
   play.addEventListener("click", () => setPlaying(!running));
