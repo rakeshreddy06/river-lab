@@ -43,7 +43,7 @@
   }
 
   const landscapes = {
-    valley: { seed: 7, gridWidth: 720, gridHeight: 405, cell: 125, discharge: 24000, depth: 1.7 }
+    valley: { seed: 7, gridWidth: 768, gridHeight: 432, cell: 125, discharge: 28000, depth: 1.8 }
   };
 
   // Route a river through the lowest natural mountain passes and valleys using Dijkstra on a 4x coarse grid.
@@ -118,7 +118,8 @@
         const nIdx = ny * cw + nx;
         const nBed = bed[Math.min(height - 1, ny * 4) * width + Math.min(width - 1, nx * 4)];
         const climb = Math.max(0, nBed - curBed);
-        const stepCost = dist * (0.4 + 0.03 * nBed + climb * climb * 0.25);
+        const meander = 0.28 * (0.5 + 0.5 * Math.sin(nx * 0.28 + ny * 0.24));
+        const stepCost = dist * (0.35 + meander + 0.028 * nBed + climb * climb * 0.25);
         const nextCost = cost[cur] + stepCost;
         if (nextCost < cost[nIdx]) {
           cost[nIdx] = nextCost;
@@ -137,14 +138,31 @@
     }
     raw.reverse();
     raw[0] = { x: start.x, y: start.y };
-    // Smooth coarse waypoints into natural sweeping river bends.
-    for (let pass = 0; pass < 4; pass++) {
+    // Smooth coarse waypoints gently so natural bends stay pronounced.
+    for (let pass = 0; pass < 2; pass++) {
       for (let i = 1; i < raw.length - 1; i++) {
-        raw[i].x = 0.25 * raw[i - 1].x + 0.5 * raw[i].x + 0.25 * raw[i + 1].x;
-        raw[i].y = 0.25 * raw[i - 1].y + 0.5 * raw[i].y + 0.25 * raw[i + 1].y;
+        raw[i].x = 0.22 * raw[i - 1].x + 0.56 * raw[i].x + 0.22 * raw[i + 1].x;
+        raw[i].y = 0.22 * raw[i - 1].y + 0.56 * raw[i].y + 0.22 * raw[i + 1].y;
       }
     }
-    return raw;
+    // Add fine S-bend river meanders between waypoints.
+    const bent = [];
+    for (let i = 0; i < raw.length; i++) {
+      const prev = raw[Math.max(0, i - 1)];
+      const next = raw[Math.min(raw.length - 1, i + 1)];
+      const tx = next.x - prev.x;
+      const ty = next.y - prev.y;
+      const len = Math.max(1, Math.hypot(tx, ty));
+      const nx = -ty / len;
+      const ny = tx / len;
+      const fade = Math.sin(Math.PI * (i / Math.max(1, raw.length - 1)));
+      const sway = fade * 9.5 * Math.sin(i * 0.42);
+      bent.push({
+        x: clamp(raw[i].x + nx * sway, 2, width - 3),
+        y: clamp(raw[i].y + ny * sway, 2, height - 3)
+      });
+    }
+    return bent;
   }
 
   function carveLakes(engine, sites, seed) {
@@ -218,29 +236,35 @@
         const warpX = u + 0.14 * (fbm(u * 3.5, v * 3.5, seed + 30) - 0.5);
         const warpY = v + 0.14 * (fbm(u * 3.5 + 5.2, v * 3.5 + 1.8, seed + 40) - 0.5);
 
-        const ridge = ridged(warpX * 4.8, warpY * 3.1, seed);
-        const massif = fbm(warpX * 3.2, warpY * 2.1, seed + 10);
-        const detail = fbm(u * 18, v * 11, seed + 20);
+        const ridge = ridged(warpX * 5.2, warpY * 3.4, seed);
+        const massif = fbm(warpX * 3.4, warpY * 2.2, seed + 10);
+        const zone = fbm(u * 2.4 + 3.1, v * 1.8 + 7.4, seed + 50);
+        const detail = fbm(u * 20, v * 12, seed + 20);
 
-        // Towering Himalayan alpine peaks, knife-edge ridges, and deep glacial valleys.
-        const westAlpine = 155 * (1 - u) ** 1.1;
-        const rimBoost = 72 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.22);
-        const peaks = (255 * ridge + 72 * massif + 26 * detail) * (0.50 + 0.50 * (1 - 0.35 * u));
-        let h = 12 + westAlpine + rimBoost + peaks;
+        // Varied highs & lows: towering Himalayan peaks, steep cliff escarpments, gentle slopes, and deep low valleys.
+        const westAlpine = 145 * (1 - u) ** 1.05;
+        const rimBoost = 76 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.20);
+        const zoneScale = 0.55 + 0.95 * zone;
+        const peaks = (260 * ridge + 76 * massif + 28 * detail) * zoneScale * (0.48 + 0.52 * (1 - 0.32 * u));
+        let h = 8 + westAlpine + rimBoost + peaks;
+        // Steep cliff escarpment step across mid-highlands for dramatic steeps & slopes.
+        if (zone > 0.56) h += 24 * Math.tanh((h - 140) * 0.05);
         bed[y * width + x] = h;
       }
     }
 
-    // 2. Define 5 high mountain inlets and the eastern outlet, then route rivers through natural passes.
-    const outletY = Math.round(height * (0.42 + 0.16 * noise(seed * 0.37, 1.5, 99)));
+    // 2. Define 7 high mountain inlets across different peaks and route rivers through natural passes.
+    const outletY = Math.round(height * (0.44 + 0.14 * noise(seed * 0.37, 1.5, 99)));
     engine.outletY = outletY;
 
     const inlets = [
       { x: Math.round(width * 0.05), y: Math.round(height * 0.48), label: "West Glacier", width: 5.2, depth: 2.2 },
-      { x: Math.round(width * 0.10), y: Math.round(height * 0.14), label: "NW Alpine", width: 3.8, depth: 1.7 },
-      { x: Math.round(width * 0.12), y: Math.round(height * 0.85), label: "SW Canyon", width: 3.8, depth: 1.7 },
-      { x: Math.round(width * 0.48), y: Math.round(height * 0.07), label: "North Cirque", width: 3.4, depth: 1.5 },
-      { x: Math.round(width * 0.60), y: Math.round(height * 0.92), label: "South Pass", width: 3.4, depth: 1.5 }
+      { x: Math.round(width * 0.09), y: Math.round(height * 0.14), label: "NW Alpine", width: 3.8, depth: 1.7 },
+      { x: Math.round(width * 0.11), y: Math.round(height * 0.85), label: "SW Canyon", width: 3.8, depth: 1.7 },
+      { x: Math.round(width * 0.38), y: Math.round(height * 0.07), label: "North Cirque", width: 3.4, depth: 1.5 },
+      { x: Math.round(width * 0.66), y: Math.round(height * 0.08), label: "NE Summit", width: 3.2, depth: 1.5 },
+      { x: Math.round(width * 0.48), y: Math.round(height * 0.92), label: "South Pass", width: 3.4, depth: 1.5 },
+      { x: Math.round(width * 0.74), y: Math.round(height * 0.91), label: "SE Gorge", width: 3.2, depth: 1.4 }
     ];
     engine.inlets = inlets;
     engine.sourceX = inlets[0].x;
@@ -271,12 +295,14 @@
         const py = clamp(Math.round(pts[k].y), 0, height - 1);
         elev[k] = bed[py * width + px];
       }
-      // Enforce monotonic downhill descent with occasional natural cascade steps.
-      const startElev = Math.max(elev[0] * 0.72, 95);
-      const endElev = p === paths[0] ? 10 : Math.min(elev[pts.length - 1] * 0.75, startElev - 35);
+      // Enforce monotonic downhill descent with steep waterfall cliff drops.
+      const startElev = Math.max(elev[0] * 0.72, 115);
+      const endElev = p === paths[0] ? 8 : Math.min(elev[pts.length - 1] * 0.75, startElev - 40);
       for (let k = 0; k < pts.length; k++) {
         const t = k / Math.max(1, pts.length - 1);
-        const target = mix(startElev, endElev, t ** 0.92) + 5 * Math.sin(t * 18);
+        const fall1 = 18 / (1 + Math.exp((t - 0.30) * 38));
+        const fall2 = 16 / (1 + Math.exp((t - 0.66) * 38));
+        const target = mix(startElev, endElev, t ** 0.95) + fall1 + fall2 - 17 * (1 - t);
         elev[k] = Math.min(k > 0 ? elev[k - 1] - 0.15 : target, target);
       }
 
@@ -348,13 +374,15 @@
       return { x: pt.x, y: pt.y, rx, ry, depth };
     };
     const lakeSites = [
-      pickSite(paths[0], 0.25, 22, 15, 5.2),
-      pickSite(paths[0], 0.56, 28, 18, 6.0),
-      pickSite(paths[0], 0.86, 24, 16, 5.4),
-      pickSite(paths[1], 0.45, 17, 12, 4.5),
-      pickSite(paths[2], 0.45, 18, 12, 4.5),
-      pickSite(paths[3], 0.50, 14, 16, 4.6),
-      pickSite(paths[4], 0.50, 14, 15, 4.4)
+      pickSite(paths[0], 0.22, 22, 15, 5.2),
+      pickSite(paths[0], 0.50, 28, 18, 6.2),
+      pickSite(paths[0], 0.82, 26, 17, 5.6),
+      pickSite(paths[1], 0.45, 17, 12, 4.6),
+      pickSite(paths[2], 0.45, 18, 12, 4.6),
+      pickSite(paths[3], 0.48, 14, 16, 4.6),
+      pickSite(paths[4], 0.48, 14, 15, 4.4),
+      pickSite(paths[5], 0.48, 15, 15, 4.5),
+      pickSite(paths[6], 0.48, 14, 14, 4.4)
     ];
     carveLakes(engine, lakeSites, seed);
   }

@@ -5,7 +5,7 @@
   const { clamp, mix, grain, noise, landscapes, buildWatershed } = RiverTerrain;
 
   class RiverEngine {
-    constructor(width = 720, height = 405, cell = 125) {
+    constructor(width = 768, height = 432, cell = 125) {
       this.allocate(width, height);
       this.cell = cell;
       this.reset();

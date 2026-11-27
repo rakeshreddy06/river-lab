@@ -285,9 +285,12 @@
         water = mix(water, pebbles * vec3(0.64,0.85,0.76), 0.62 * exp(-4.0 * depth));
         water *= (0.84 + 0.31 * ripple) * (1.0 - vShade * 0.28);
         water += vec3(0.38, 0.48, 0.40) * shimmer * 0.60;
-        float foam = smoothstep(0.72, 0.9, ripple) * smoothstep(0.65, 2.8, speed);
+        float slopeDrop = abs(sampleGrid(p + vec2(1.2, 0.0)).r - sampleGrid(p - vec2(1.2, 0.0)).r)
+          + abs(sampleGrid(p + vec2(0.0, 1.2)).r - sampleGrid(p - vec2(0.0, 1.2)).r);
+        float waterfall = smoothstep(2.0, 6.5, slopeDrop) * smoothstep(0.03, 0.14, depth);
+        float foam = max(waterfall * 0.92, smoothstep(0.72, 0.9, ripple) * smoothstep(0.65, 2.8, speed));
         float edge = (1.0 - smoothstep(0.055, 0.22, depth)) * smoothstep(0.01, 0.035, depth);
-        water = mix(water, vec3(0.75, 0.93, 0.84), max(foam, edge * ripple * 0.37));
+        water = mix(water, vec3(0.84, 0.96, 0.97), max(foam, edge * ripple * 0.37));
         if (uLayer == 1) {
           float ramp = clamp(speed / 4.0, 0.0, 1.0);
           water = mix(mix(vec3(0.61, 0.89, 0.80), vec3(0.91, 0.83, 0.43), min(1.0, ramp * 2.0)),
@@ -410,7 +413,7 @@
       this.target = [0, 0, avgZ * 0.65];
       const worldHalf = Math.max(width, height) * 2;
       this.maxDist = worldHalf * 2.6;
-      this.zoom = name === "valley" ? 2.4 : 2.55;
+      this.zoom = name === "valley" ? 2.6 : 2.55;
       this.distance = this.maxDist / this.zoom;
       this.updateBasis();
     }
