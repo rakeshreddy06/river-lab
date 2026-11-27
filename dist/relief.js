@@ -13,8 +13,8 @@
   out float vAnimal;
   uniform highp sampler2D uGrid;
   uniform vec2 uSize;
-  uniform vec3 uRight, uUp, uEye;
-  uniform vec2 uFrame, uOffset;
+  uniform vec3 uRight, uUp, uEye, uCamPos;
+  uniform vec2 uProj;
   uniform float uRelief, uPreset, uTime;
 
   out vec2 vCell;
@@ -22,6 +22,17 @@
   out float vWall;
   out float vShade;
   out vec3 vNormal;
+
+  vec4 projectWorld(vec3 world) {
+    vec3 rel = world - uCamPos;
+    float cx = dot(rel, uRight);
+    float cy = dot(rel, uUp);
+    float cz = -dot(rel, uEye);
+    const float near = 20.0;
+    const float far = 12000.0;
+    float clipZ = (cz * (far + near) - 2.0 * far * near) / (far - near);
+    return vec4(cx / uProj.x, cy / uProj.y, clipZ, cz);
+  }
 
   void main() {
     vTree = 0.0;
@@ -36,7 +47,7 @@
       mat2 rot = mat2(c, s, -s, c);
       vec2 xy = (aAnimal.xy - (uSize - 1.0) * 0.5) * 4.0 + rot * aCell.xy * size;
       vec3 world = vec3(xy, base.r * uRelief + (aCell.z * size) + bob);
-      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 3200.0, 1.0);
+      gl_Position = projectWorld(world);
       if (base.g > 0.12) gl_Position = vec4(3,3,3,1);
       vWorld = world;
       vCell = aAnimal.xy;
@@ -52,7 +63,7 @@
       mat2 rotation = mat2(cos(spin), sin(spin), -sin(spin), cos(spin));
       vec2 xy = (aTree.xy - (uSize - 1.0) * 0.5) * 4.0 + rotation * aCell.xy * aTree.z;
       vec3 world = vec3(xy, base.r * uRelief + aCell.z * aTree.z);
-      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 3200.0, 1.0);
+      gl_Position = projectWorld(world);
       if (base.g > 0.08 || (uPreset > 1.5 && uPreset < 2.5 && base.r < 115.0) || (uPreset > 3.5 && base.r > 88.0)) {
         gl_Position = vec4(3,3,3,1);
       }
@@ -68,8 +79,7 @@
     float top = cell.r + cell.g * smoothstep(0.018, 0.15, cell.g);
     float elevation = aCell.z > 1.5 ? min(-8.0, top - 4.0) : top;
     vec3 world = vec3((aCell.xy - (uSize - 1.0) * 0.5) * 4.0, elevation * uRelief);
-    gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame,
-      -dot(uEye, world) / 3200.0, 1.0);
+    gl_Position = projectWorld(world);
     vWorld = world;
     vCell = aCell.xy;
     vWall = min(1.0, aCell.z);
@@ -97,7 +107,7 @@
 
   uniform highp sampler2D uGrid;
   uniform vec2 uSize;
-  uniform vec3 uEye;
+  uniform vec3 uEye, uCamPos;
   uniform float uTime, uPreset, uSeason;
   uniform int uLayer;
   uniform vec3 uBrush;
@@ -145,6 +155,10 @@
 
   void main() {
     const vec3 sun = vec3(-0.708, -0.501, 0.496);
+    float camDist = length(vWorld - uCamPos);
+    vec3 skyFog = mix(vec3(0.68, 0.78, 0.86), vec3(0.43, 0.51, 0.58), uRain);
+    if (uSeason > 2.5) skyFog = mix(skyFog, vec3(0.78, 0.85, 0.92), 0.5);
+    float distFog = smoothstep(1400.0, 5600.0, camDist) * 0.65;
     vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (dot(normal, uEye) < 0.0) normal = -normal;
     if (vAnimal > 0.5) {
@@ -152,7 +166,8 @@
         : (vShade < 1.5 ? vec3(0.73, 0.48, 0.29)
         : (vShade < 2.5 ? vec3(0.35, 0.25, 0.19) : vec3(0.84, 0.66, 0.40)));
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
-      outColor = vec4(coat * (0.58 + 0.52 * sunlit) * (1.0 - uRain * 0.14), 1.0);
+      vec3 c = coat * (0.58 + 0.52 * sunlit) * (1.0 - uRain * 0.14);
+      outColor = vec4(mix(c, skyFog, distFog), 1.0);
       return;
     }
     if (vTree > 0.5) {
@@ -171,8 +186,8 @@
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
       float tips = smoothstep(0.13,0.89,vShade);
       if (uSeason > 2.5) branch = mix(branch * 0.75, vec3(0.86,0.91,0.96), 0.25 + tips * 0.65);
-      vec3 needles = branch * (0.55 + 0.62 * sunlit + 0.30 * tips);
-      outColor = vec4(needles * (1.0 - uRain * 0.12), 1);
+      vec3 needles = branch * (0.55 + 0.62 * sunlit + 0.30 * tips) * (1.0 - uRain * 0.12);
+      outColor = vec4(mix(needles, skyFog, distFog), 1);
       return;
     }
     vec2 p = vCell;
@@ -291,6 +306,7 @@
         color = mix(color, vec3(0.085, 0.19, 0.14), (1.0 - smoothstep(width, width * 2.7, abs(d - uBrush.z))) * 0.55);
         color = mix(color, vec3(0.92, 1.0, 0.90), ring);
       }
+      color = mix(color, skyFog, distFog);
     }
     outColor = vec4(clamp(color + (grain - 0.5) * 0.004, 0.0, 1.0), 1.0);
   }`;
@@ -353,9 +369,15 @@
   class ReliefCamera {
     constructor(model) {
       this.model = model;
-      this.azimuth = -0.18;
-      this.tilt = 0.66;
-      this.centerZ = 0;
+      this.azimuth = -0.22;
+      this.tilt = 0.86;
+      this.fovTan = Math.tan(23 * Math.PI / 180);
+      this.aspect = 16 / 9;
+      this.target = [0, 0, 50];
+      this.maxDist = 3600;
+      this.distance = 1100;
+      this.zoom = 3.2;
+      this.exaggeration = 1.25;
       this.updateBasis();
     }
 
@@ -365,71 +387,56 @@
       this.right = [cos, -sin, 0];
       this.up = [-sin * Math.cos(this.tilt), -cos * Math.cos(this.tilt), Math.sin(this.tilt)];
       this.eye = [sin * Math.sin(this.tilt), cos * Math.sin(this.tilt), Math.cos(this.tilt)];
+      this.camPos = [
+        this.target[0] + this.eye[0] * this.distance,
+        this.target[1] + this.eye[1] * this.distance,
+        this.target[2] + this.eye[2] * this.distance
+      ];
+      this.proj = [this.fovTan * this.aspect, this.fovTan];
+      this.frame = [this.distance * this.proj[0], this.distance * this.proj[1]];
+      this.fullFrame = [this.maxDist * this.proj[0], this.maxDist * this.proj[1]];
     }
 
     fit(aspect) {
       const { width, height, name, bed } = this.model;
-      this.azimuth = -0.18;
-      this.tilt = 0.66;
-      this.updateBasis();
+      this.aspect = aspect || 16 / 9;
+      this.azimuth = -0.22;
+      this.tilt = name === "valley" ? 0.90 : 0.78;
       this.exaggeration = name === "valley" ? 1.25
         : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      let minZ = Infinity;
-      let maxZ = -Infinity;
-      for (let i = 0; i < bed.length; i++) {
-        const x = (i % width - (width - 1) * 0.5) * 4;
-        const y = (Math.floor(i / width) - (height - 1) * 0.5) * 4;
-        const z = (bed[i] + 1) * this.exaggeration;
-        const top = [x, y, z];
-        const bottom = [x, y, -8 * this.exaggeration];
-        const right = dot(this.right, top);
-        minX = Math.min(minX, right);
-        maxX = Math.max(maxX, right);
-        minY = Math.min(minY, dot(this.up, bottom));
-        maxY = Math.max(maxY, dot(this.up, top));
-        minZ = Math.min(minZ, -8 * this.exaggeration);
-        maxZ = Math.max(maxZ, z);
-      }
-      this.centerZ = (minZ + maxZ) * 0.5;
-      const halfWidth = (maxX - minX) * 0.5;
-      const halfHeight = (maxY - minY) * 0.5;
-      const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
-      this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = name === "valley" ? 1.65 : 2.35;
-      this.frame = this.fullFrame.map(size => size / this.zoom);
-      this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
-      this.offset = [...this.home];
+      let sumZ = 0;
+      for (let i = 0; i < bed.length; i += 16) sumZ += bed[i];
+      const avgZ = (sumZ / Math.max(1, Math.ceil(bed.length / 16))) * this.exaggeration;
+      this.target = [0, 0, avgZ * 0.65];
+      const worldHalf = Math.max(width, height) * 2;
+      this.maxDist = worldHalf * 2.55;
+      this.zoom = name === "valley" ? 3.2 : 2.55;
+      this.distance = this.maxDist / this.zoom;
+      this.updateBasis();
     }
 
     rotate(dAzimuth, dTilt) {
-      const relX = this.offset[0] - this.home[0];
-      const relY = this.offset[1] - this.home[1];
       this.azimuth += dAzimuth;
-      this.tilt = clamp(this.tilt + dTilt, 0.24, 1.32);
+      this.tilt = clamp(this.tilt + dTilt, 0.20, 1.38);
       this.updateBasis();
-      this.home = [0, this.centerZ * Math.sin(this.tilt)];
-      this.offset = [this.home[0] + relX, this.home[1] + relY];
-      this.pan(0, 0);
     }
 
-    zoomAt(value, u = 0.5, v = 0.5) {
-      const before = this.frame;
-      this.zoom = clamp(value, 1, 12);
-      this.frame = this.fullFrame.map(size => size / this.zoom);
-      this.offset[0] += (2*u - 1) * (before[0] - this.frame[0]);
-      this.offset[1] += (1 - 2*v) * (before[1] - this.frame[1]);
-      this.pan(0, 0);
+    zoomAt(value) {
+      this.zoom = clamp(value, 1, 14);
+      this.distance = this.maxDist / this.zoom;
+      this.updateBasis();
     }
 
     pan(dx, dy) {
-      for (const [axis, delta] of [dx, dy].entries()) {
-        const limit = this.fullFrame[axis] - this.frame[axis];
-        this.offset[axis] = clamp(this.offset[axis] + delta * this.frame[axis] * 2, this.home[axis] - limit, this.home[axis] + limit);
-      }
+      const { width, height } = this.model;
+      const scale = this.distance * 1.15;
+      const fwdX = -Math.sin(this.azimuth);
+      const fwdY = -Math.cos(this.azimuth);
+      const halfW = (width - 1) * 1.85;
+      const halfH = (height - 1) * 1.85;
+      this.target[0] = clamp(this.target[0] + (this.right[0] * dx + fwdX * dy) * scale, -halfW, halfW);
+      this.target[1] = clamp(this.target[1] + (this.right[1] * dx + fwdY * dy) * scale, -halfH, halfH);
+      this.updateBasis();
     }
 
     height(x, y) {
@@ -454,36 +461,49 @@
     project(x, y, lift = 0) {
       const { width, height } = this.model;
       const p = [(x - (width - 1) * 0.5) * 4, (y - (height - 1) * 0.5) * 4, this.height(x, y) + lift];
-      return [(dot(this.right, p) - this.offset[0]) / (2 * this.frame[0]) + 0.5,
-        0.5 - (dot(this.up, p) - this.offset[1]) / (2 * this.frame[1])];
+      const rel = [p[0] - this.camPos[0], p[1] - this.camPos[1], p[2] - this.camPos[2]];
+      const cz = -dot(rel, this.eye);
+      if (cz <= 20) return [-2, -2];
+      const cx = dot(rel, this.right);
+      const cy = dot(rel, this.up);
+      return [0.5 + 0.5 * cx / (cz * this.proj[0]), 0.5 - 0.5 * cy / (cz * this.proj[1])];
     }
 
     pick(u, v) {
       const { width, height } = this.model;
-      const screenX = (2 * u - 1) * this.frame[0] + this.offset[0];
-      const screenY = (1 - 2 * v) * this.frame[1] + this.offset[1];
-      const ray = this.right.map((value, i) => value * screenX + this.up[i] * screenY);
-      const sample = (distance) => {
-        const x = (ray[0] + this.eye[0] * distance) / 4 + (width - 1) * 0.5;
-        const y = (ray[1] + this.eye[1] * distance) / 4 + (height - 1) * 0.5;
+      const sx = (2 * u - 1) * this.proj[0];
+      const sy = (1 - 2 * v) * this.proj[1];
+      let dx = -this.eye[0] + this.right[0] * sx + this.up[0] * sy;
+      let dy = -this.eye[1] + this.right[1] * sx + this.up[1] * sy;
+      let dz = -this.eye[2] + this.right[2] * sx + this.up[2] * sy;
+      const len = Math.hypot(dx, dy, dz);
+      dx /= len; dy /= len; dz /= len;
+      const sample = (t) => {
+        const wx = this.camPos[0] + dx * t;
+        const wy = this.camPos[1] + dy * t;
+        const wz = this.camPos[2] + dz * t;
+        const x = wx / 4 + (width - 1) * 0.5;
+        const y = wy / 4 + (height - 1) * 0.5;
         if (x < 0 || y < 0 || x > width - 1 || y > height - 1) return null;
-        return { x, y, gap: ray[2] + this.eye[2] * distance - this.height(x, y) };
+        return { x, y, gap: wz - this.height(x, y) };
       };
+      const maxT = Math.min(9500, this.distance * 5 + 2400);
+      const step = Math.max(6, this.distance * 0.012);
       let previous = null;
-      for (let distance = 1800; distance >= -1600; distance -= 4) {
-        const hit = sample(distance);
+      for (let t = 25; t <= maxT; t += step) {
+        const hit = sample(t);
         if (hit && hit.gap <= 0) {
-          if (!previous && hit.gap < -5) return null;
-          let lower = distance;
-          let upper = distance + 4;
+          if (!previous && hit.gap < -12) return null;
+          let upper = t;
+          let lower = Math.max(25, t - step);
           for (let i = 0; i < 8; i++) {
             const mid = (lower + upper) * 0.5;
             const point = sample(mid);
-            if (point && point.gap <= 0) lower = mid;
-            else upper = mid;
+            if (point && point.gap <= 0) upper = mid;
+            else lower = mid;
           }
-          const { x, y } = sample(lower);
-          return { x, y };
+          const res = sample(upper);
+          return res ? { x: res.x, y: res.y } : null;
         }
         previous = hit;
       }
@@ -501,7 +521,7 @@
       this.gl = gl;
       this.program = program(gl);
       this.uniforms = Object.fromEntries(
-        ["uSize", "uRight", "uUp", "uEye", "uFrame", "uOffset", "uRelief", "uTime", "uPreset", "uSeason", "uLayer", "uBrush", "uMaterial", "uRain", "uForestPass"]
+        ["uSize", "uRight", "uUp", "uEye", "uCamPos", "uProj", "uRelief", "uTime", "uPreset", "uSeason", "uLayer", "uBrush", "uMaterial", "uRain", "uForestPass"]
           .map((name) => [name, gl.getUniformLocation(this.program, name)])
       );
       this.vertexBuffer = gl.createBuffer();
@@ -674,9 +694,8 @@
         canvas.width = width;
         canvas.height = height;
         gl.viewport(0, 0, width, height);
-        const aspect = width / height;
-        camera.fullFrame[1] = camera.fullFrame[0] / aspect;
-        camera.frame[1] = camera.frame[0] / aspect;
+        camera.aspect = width / height;
+        camera.updateBasis();
       }
       if (upload || !this.uploaded) {
         for (let i = 0; i < model.size; i++) {
@@ -702,8 +721,8 @@
       gl.uniform3fv(uniforms.uRight, camera.right);
       gl.uniform3fv(uniforms.uUp, camera.up);
       gl.uniform3fv(uniforms.uEye, camera.eye);
-      gl.uniform2fv(uniforms.uFrame, camera.frame);
-      gl.uniform2fv(uniforms.uOffset, camera.offset);
+      gl.uniform3fv(uniforms.uCamPos, camera.camPos);
+      gl.uniform2fv(uniforms.uProj, camera.proj);
       gl.uniform1f(uniforms.uRelief, camera.exaggeration);
       gl.uniform1f(uniforms.uTime, model.time);
       const biome = { canyon: 1, grandcanyon: 2, amazon: 3, himalayas: 4 }[model.name] ?? 0;

@@ -564,15 +564,23 @@
   byId("help").addEventListener("click", () => help.showModal());
   byId("close-help").addEventListener("click", () => help.close());
   document.addEventListener("keydown", (event) => {
-    if (help.open || event.repeat || event.target.matches("input, select, textarea, [contenteditable]")) return;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+    if (help.open || event.target.matches("input, select, textarea, [contenteditable]")) return;
+    const key = event.key.toLowerCase();
+    if (reliefActive && !event.ctrlKey && !event.metaKey && !event.altKey && ["w", "a", "s", "d"].includes(key)) {
+      relief.camera.pan((key === "d" ? 0.06 : key === "a" ? -0.06 : 0), (key === "w" ? 0.06 : key === "s" ? -0.06 : 0));
+      placeMapLabels();
+      dirty = true;
+      return;
+    }
+    if (event.repeat) return;
+    if ((event.ctrlKey || event.metaKey) && key === "z") {
       event.preventDefault();
       undoEdit();
     } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
       if (event.code === "Space" && !event.target.closest("button")) {
         event.preventDefault();
         setPlaying(!running);
-      } else if (event.key.toLowerCase() === "f") {
+      } else if (key === "f") {
         fullscreenButton.click();
       }
       const index = Number(event.key) - 1;
