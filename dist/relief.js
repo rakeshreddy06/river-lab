@@ -13,7 +13,7 @@
   uniform vec2 uSize;
   uniform vec3 uRight, uUp, uEye;
   uniform vec2 uFrame, uOffset;
-  uniform float uRelief;
+  uniform float uRelief, uPreset;
 
   out vec2 vCell;
   out vec3 vWorld;
@@ -30,7 +30,9 @@
       vec2 xy = (aTree.xy - (uSize - 1.0) * 0.5) * 4.0 + rotation * aCell.xy * aTree.z;
       vec3 world = vec3(xy, base.r * uRelief + aCell.z * aTree.z);
       gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 1600.0, 1.0);
-      if (base.g > 0.08) gl_Position = vec4(3,3,3,1);
+      if (base.g > 0.08 || (uPreset > 1.5 && uPreset < 2.5 && base.r < 115.0) || (uPreset > 3.5 && base.r > 88.0)) {
+        gl_Position = vec4(3,3,3,1);
+      }
       vWorld = world;
       vCell = aTree.xy;
       vTree = 1.0;
@@ -124,6 +126,7 @@
     if (vTree > 0.5) {
       float hue = hash(floor(vCell));
       vec3 branch = mix(vec3(0.065,0.17,0.117), vec3(0.21,0.31,0.163), hue);
+      if (uPreset > 2.5 && uPreset < 3.5) branch = mix(vec3(0.045,0.19,0.085), vec3(0.14,0.33,0.13), hue);
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
       float tips = smoothstep(0.13,0.89,vShade);
       vec3 needles = branch * (0.53 + 0.60 * sunlit + 0.30 * tips);
@@ -149,19 +152,30 @@
       float height = cell.r;
       float depth = cell.g;
       float speed = length(cell.ba);
+      float canyonTone = float(uPreset > 0.5 && uPreset < 1.5);
+      float grandTone = float(uPreset > 1.5 && uPreset < 2.5);
+      float amazonTone = float(uPreset > 2.5 && uPreset < 3.5);
+      float himalayaTone = float(uPreset > 3.5);
       float grade = 1.0 - normal.z;
       float rockiness = smoothstep(0.15, 0.48, grade + (mottling - 0.48) * 0.36);
-      float altitude = smoothstep(33.0, 108.0 + uPreset * 12.0, height + (mottling - 0.5) * 33.0);
-      float forest = smoothstep(0.33, 0.69, mottling + altitude * 0.12) * (1.0 - rockiness);
+      float altitude = smoothstep(33.0, 108.0 + canyonTone * 12.0, height + (mottling - 0.5) * 33.0);
+      float forest = smoothstep(0.33 - amazonTone * 0.14, 0.69, mottling + altitude * 0.12) * (1.0 - rockiness);
       vec2 uv = (vWorld.xy + 12.0 * vec2(mottling, speckle * 0.12)) / 205.0;
       vec3 photo = texture(uGround, uv).rgb;
       vec3 grass = mix(vec3(0.37,0.44,0.24), vec3(0.59,0.59,0.33), mottling);
-      vec3 grassland = mix(grass, photo * vec3(1.15,1.22,1.13), 0.78 * uMaterial);
+      grass = mix(grass, vec3(0.14,0.34,0.14), amazonTone * 0.62);
+      grass = mix(grass, vec3(0.60,0.44,0.29), grandTone * 0.72);
+      vec3 grassland = mix(grass, photo * vec3(1.15,1.22,1.13), 0.78 * uMaterial * (1.0 - 0.55 * grandTone));
       grassland *= 1.0 - forest * 0.12;
       float cracks = detail(vec2(p.x * 0.5 + p.y * 0.61, p.y * 1.65 - p.x * 0.27));
       vec3 stone = mix(vec3(0.29, 0.30, 0.267), vec3(0.63, 0.588, 0.463), cracks);
-      stone = mix(stone, vec3(0.58, 0.42, 0.27) * (0.63 + 0.65 * cracks), uPreset * 0.69);
-      vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27, 0.0, 1.0));
+      stone = mix(stone, vec3(0.58, 0.42, 0.27) * (0.63 + 0.65 * cracks), canyonTone * 0.69);
+      float strataBand = 0.5 + 0.5 * sin(height * 0.28 + mottling * 2.2);
+      vec3 redRock = mix(vec3(0.56, 0.24, 0.14), vec3(0.79, 0.44, 0.24), strataBand) * (0.76 + 0.38 * cracks);
+      stone = mix(stone, redRock, grandTone * 0.88);
+      vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27 + grandTone * 0.38, 0.0, 1.0));
+      float snow = himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade));
+      dry = mix(dry, vec3(0.89, 0.93, 0.97), snow);
       dry *= mix(1.0, 0.79, uRain);
       float shore = smoothstep(0.01, 0.15, depth) * (1.0 - smoothstep(0.13, 0.32, depth));
       vec2 margin = vec2(2.7 + mottling * 2.0, 0.0);
@@ -295,7 +309,7 @@
 
     fit(aspect) {
       const { width, height, name, bed } = this.model;
-      this.exaggeration = name === "canyon" || name === "flash" ? 1.05 : 1.43;
+      this.exaggeration = name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43;
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -537,7 +551,8 @@
       gl.uniform2fv(uniforms.uOffset, camera.offset);
       gl.uniform1f(uniforms.uRelief, camera.exaggeration);
       gl.uniform1f(uniforms.uTime, model.time);
-      gl.uniform1f(uniforms.uPreset, Number(model.name === "canyon" || model.name === "flash"));
+      const biome = { canyon: 1, grandcanyon: 2, amazon: 3, himalayas: 4 }[model.name] ?? 0;
+      gl.uniform1f(uniforms.uPreset, biome);
       gl.uniform1i(uniforms.uLayer, view === "flow" ? 1 : view === "depth" ? 2 : 0);
       gl.uniform3f(uniforms.uBrush, pointer?.x ?? 0, pointer?.y ?? 0, pointer ? radius : 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

@@ -57,7 +57,7 @@
       const { scale } = this;
       const pixels = this.landImage.data;
       const [left, top, right, bottom] = region;
-      const earth = name === "canyon" || name === "flash" ? 12 : 0;
+      const earth = name === "canyon" ? 12 : name === "grandcanyon" ? 30 : name === "amazon" ? -16 : 0;
       for (let py = top; py < bottom; py++) {
         const y = clamp(py / scale - 0.375, 0, height - 1);
         const iy = Math.min(height - 2, Math.floor(y));
@@ -75,7 +75,7 @@
           const lighting = (0.86 + 0.11 * dx + 0.17 * dy) / Math.sqrt(1 + 0.0625 * (dx ** 2 + dy ** 2));
 
           // Contour width follows the local slope so lines remain legible on steep ground.
-          const interval = name === "plain" || name === "flood" ? 2.5 : 6;
+          const interval = name === "plain" || name === "amazon" ? 2.5 : 6;
           const level = elevation / interval;
           const thickness = clamp(Math.hypot(dx, dy) / interval / scale * 0.75, 0.009, 0.25);
           const contour = 1 - clamp(Math.abs(level - Math.round(level)) / thickness, 0, 1);
@@ -87,12 +87,18 @@
           const pixel = py * this.land.width + px;
           const micro = this.landDetail[pixel];
           const vegetation = noise(x * 0.12, y * 0.12, 21) + noise(x * 0.48, y * 0.48, 11) * 0.43;
-          const canopy = clamp((vegetation - 0.55) * 68, 0, 37) * clamp((100 - elevation) / 55, 0, 1);
+          const canopyBoost = name === "amazon" ? 1.45 : name === "grandcanyon" ? 0.18 : 1;
+          const canopy = clamp((vegetation - (name === "amazon" ? 0.32 : 0.55)) * 68, 0, 37) * canopyBoost * clamp((100 - elevation) / 55, 0, 1);
           const stone = clamp((Math.hypot(dx, dy) - 2.2) * 0.07, 0, 0.38);
-          const shaded = clamp(lighting, 0.40, 1.36) * (1 - 0.17 * contour);
-          pixels[pixel * 4] = mix(mix(low[1], high[1], t) - canopy * 1.42 + earth, 160, stone) * shaded + micro;
-          pixels[pixel * 4 + 1] = mix(mix(low[2], high[2], t) - canopy * 0.9, 153, stone) * shaded + micro;
-          pixels[pixel * 4 + 2] = mix(mix(low[3], high[3], t) - canopy * 0.38 + earth * 0.24, 133, stone) * shaded + micro * 0.72;
+          const snow = name === "himalayas" ? clamp((elevation - 115) / 55, 0, 0.88) : 0;
+          const strata = name === "grandcanyon" ? 0.88 + 0.12 * Math.sin(elevation * 0.32) : 1;
+          const shaded = clamp(lighting, 0.40, 1.36) * (1 - 0.17 * contour) * strata;
+          const r = mix(mix(low[1], high[1], t) - canopy * 1.42 + earth, 160, stone) * shaded + micro;
+          const g = mix(mix(low[2], high[2], t) - canopy * 0.9, 153, stone) * shaded + micro;
+          const b = mix(mix(low[3], high[3], t) - canopy * 0.38 + earth * 0.24, 133, stone) * shaded + micro * 0.72;
+          pixels[pixel * 4] = mix(r, 238, snow);
+          pixels[pixel * 4 + 1] = mix(g, 244, snow);
+          pixels[pixel * 4 + 2] = mix(b, 250, snow);
           if (this.material) {
             const tileX = Math.floor(x * 9.99), tileY = Math.floor(y * 9.99);
             const tx = (tileX & 512) ? 511 - (tileX & 511) : tileX & 511;

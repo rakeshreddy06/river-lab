@@ -27,15 +27,17 @@
     valley: { seed: 3, relief: 92, slope: 24, bank: 1.0, width: 1.07, discharge: 32 },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
     plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24 },
-    flood: { seed: 52, relief: 17, slope: 8, bank: 0.52, width: 1.78, discharge: 175, rain: 165, roughness: 0.028, depth: 1.55 },
-    flash: { seed: 41, relief: 148, slope: 42, bank: 2.1, width: 0.86, discharge: 210, rain: 140, roughness: 0.025, depth: 1.15, surgeHead: 2.6 }
+    grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
+    amazon: { seed: 77, relief: 16, slope: 6, bank: 0.55, width: 2.15, discharge: 115, roughness: 0.032, depth: 1.25 },
+    himalayas: { seed: 91, relief: 235, slope: 48, bank: 2.4, width: 0.72, discharge: 54, roughness: 0.042 }
   };
 
   function channelCenter(x, name) {
     const bend = Math.sin(TAU * (1.7 * x - 0.15));
     const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    const amplitude = name === "plain" ? 0.157 : 0.13;
-    return 0.31 + 0.41 * x + amplitude * bend + 0.036 * riffle;
+    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : 0.13;
+    const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
+    return 0.31 + 0.41 * x + amplitude * bend + 0.036 * riffle + oxbow;
   }
 
   class RiverEngine {
@@ -90,15 +92,14 @@
           const folds = noise(9 * u, 7 * v, model.seed);
           const ridges = noise(18 * u + 2 * folds, 13 * v, model.seed + 1);
           const detail = noise(46 * u, 31 * v, model.seed + 2);
-          const slope = hillExtent ** (name === "canyon" ? 0.9 : 1.3);
+          const slope = hillExtent ** (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 0.9 : 1.3);
           const ravine = 1 - Math.abs(2 * noise(5.2 * u + folds, 4.8 * v + ridges, model.seed + 3) - 1);
-          const hills = 1.48 * model.relief * slope * (0.14 + 0.47 * folds + 0.42 * ridges + 0.15 * detail + 0.26 * ravine ** 3);
+          const ridgeWeight = name === "himalayas" ? 0.52 * ravine ** 2 : 0.26 * ravine ** 3;
+          let hills = 1.48 * model.relief * slope * (0.14 + 0.47 * folds + 0.42 * ridges + 0.15 * detail + ridgeWeight);
+          if (name === "grandcanyon") hills += Math.sin(hills * 0.24) * 2.8;
           bed[i] = 4 + model.slope * (1 - u) + bank + hills;
           const wet = x >= this.sourceX - 2;
-          const baseDepth = model.depth ?? 0.85;
-          const surge = model.surgeHead && u < 0.24 && channel < 2.2
-            ? model.surgeHead * (1 - u / 0.24) * clamp(1 - channel / 2.2, 0, 1) : 0;
-          const initialDepth = baseDepth + 0.11 * noise(u * 13, 7, model.seed) + surge;
+          const initialDepth = (model.depth ?? 0.85) + 0.11 * noise(u * 13, 7, model.seed);
           water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
           if (Math.abs(x - this.sourceX) <= 1 && Math.abs(y - this.sourceY) <= 1.4) {
             this.source.push(i);
