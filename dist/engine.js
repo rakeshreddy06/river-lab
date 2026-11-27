@@ -24,22 +24,13 @@
   }
 
   const landscapes = {
-    valley: { seed: 3, gridWidth: 720, gridHeight: 405, cell: 125, relief: 165, slope: 30, bank: 1.15, width: 1.05, discharge: 22000, depth: 1.65, lakes: true },
-    canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
-    plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24, lakes: true },
-    grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
-    amazon: { seed: 77, relief: 16, slope: 6, bank: 0.55, width: 2.15, discharge: 115, roughness: 0.032, depth: 1.25, lakes: true },
-    himalayas: { seed: 91, relief: 235, slope: 48, bank: 2.4, width: 0.72, discharge: 54, roughness: 0.042, lakes: true }
+    valley: { seed: 3, gridWidth: 720, gridHeight: 405, cell: 125, relief: 165, slope: 30, bank: 1.15, width: 1.05, discharge: 22000, depth: 1.65, lakes: true }
   };
 
-  function channelCenter(x, name) {
-    const freq = name === "valley" ? 2.2 : 1.7;
-    const bend = Math.sin(TAU * (freq * x - 0.15));
+  function channelCenter(x) {
+    const bend = Math.sin(TAU * (2.2 * x - 0.15));
     const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.125 : 0.13;
-    const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
-    const base = name === "valley" ? 0.45 + 0.10 * x : 0.31 + 0.41 * x;
-    return base + amplitude * bend + 0.036 * riffle + oxbow;
+    return 0.45 + 0.10 * x + 0.125 * bend + 0.036 * riffle;
   }
 
   class RiverEngine {
@@ -58,10 +49,11 @@
       }
     }
 
-    reset(name = "valley") {
-      const model = landscapes[name];
-      const nextWidth = model.gridWidth ?? 432;
-      const nextHeight = model.gridHeight ?? 252;
+    reset() {
+      const name = "valley";
+      const model = landscapes.valley;
+      const nextWidth = model.gridWidth;
+      const nextHeight = model.gridHeight;
       if (nextWidth !== this.width || nextHeight !== this.height) this.allocate(nextWidth, nextHeight);
       const { width, height, bed, water, east, south, sediment } = this;
       this.source = [];
@@ -230,32 +222,16 @@
 
     carveLakes(name, midline, seed) {
       const { width, height, bed, water } = this;
-      const specs = name === "valley"
-        ? [
-          { u: 0.16, yFrac: 0.26, rx: 22, ry: 15, depth: 5.2 },
-          { u: 0.26, yFrac: 0.70, rx: 28, ry: 18, depth: 5.6 },
-          { u: 0.38, yFrac: 0.20, rx: 24, ry: 15, depth: 5.2 },
-          { u: 0.48, yFrac: 0.64, rx: 30, ry: 19, depth: 5.8 },
-          { u: 0.60, yFrac: 0.28, rx: 27, ry: 17, depth: 5.6 },
-          { u: 0.70, yFrac: 0.78, rx: 25, ry: 16, depth: 5.2 },
-          { u: 0.80, yFrac: 0.24, rx: 24, ry: 15, depth: 5.0 },
-          { u: 0.89, yFrac: 0.68, rx: 26, ry: 17, depth: 5.4 }
-        ]
-        : name === "amazon"
-          ? [
-            { u: 0.30, side: 1, offset: 27, rx: 18, ry: 10, depth: 3.4 },
-            { u: 0.57, side: -1, offset: 26, rx: 20, ry: 11, depth: 3.6 },
-            { u: 0.79, side: 1, offset: 23, rx: 15, ry: 9, depth: 3.1 }
-          ]
-          : name === "himalayas"
-            ? [
-              { u: 0.36, side: 1, offset: 21, rx: 13, ry: 9, depth: 4.2 },
-              { u: 0.68, side: -1, offset: 22, rx: 14, ry: 9, depth: 4.4 }
-            ]
-            : [
-              { u: 0.34, side: 1, offset: 24, rx: 16, ry: 10, depth: 3.2 },
-              { u: 0.68, side: -1, offset: 24, rx: 17, ry: 10, depth: 3.4 }
-            ];
+      const specs = [
+        { u: 0.16, yFrac: 0.26, rx: 22, ry: 15, depth: 5.2 },
+        { u: 0.26, yFrac: 0.70, rx: 28, ry: 18, depth: 5.6 },
+        { u: 0.38, yFrac: 0.20, rx: 24, ry: 15, depth: 5.2 },
+        { u: 0.48, yFrac: 0.64, rx: 30, ry: 19, depth: 5.8 },
+        { u: 0.60, yFrac: 0.28, rx: 27, ry: 17, depth: 5.6 },
+        { u: 0.70, yFrac: 0.78, rx: 25, ry: 16, depth: 5.2 },
+        { u: 0.80, yFrac: 0.24, rx: 24, ry: 15, depth: 5.0 },
+        { u: 0.89, yFrac: 0.68, rx: 26, ry: 17, depth: 5.4 }
+      ];
 
       for (let idx = 0; idx < specs.length; idx++) {
         const spec = specs[idx];

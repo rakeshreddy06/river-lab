@@ -29,7 +29,6 @@
   const reliefCanvas = byId("relief");
   const model = new RiverEngine();
   const map = new WatershedMap(byId("land"), surface, model);
-  const preset = byId("preset");
   const help = byId("help-dialog");
   const play = byId("play");
   const state = byId("state");
@@ -225,7 +224,7 @@
   }
 
   function reset() {
-    model.reset(preset.value);
+    model.reset("valley");
     viewport.style.setProperty("--map-aspect", `${model.width} / ${model.height}`);
     map.resize();
     relief?.resize();
@@ -550,7 +549,6 @@
     timeScale = Number(button.dataset.speed);
     for (const speed of speedButtons) speed.setAttribute("aria-pressed", String(speed === button));
   });
-  preset.addEventListener("change", reset);
   byId("reset").addEventListener("click", reset);
   undo.addEventListener("click", undoEdit);
   play.addEventListener("click", () => setPlaying(!running));

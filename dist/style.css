@@ -53,8 +53,7 @@ h1 { margin: 0; font: 500 clamp(2.25rem, 4.1vw, 3.55rem)/1.02 Georgia, serif; le
 .map-header { min-height: 59px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px; }
 .map-options { display: flex; align-items: center; gap: 10px; }
 .preset-wrap { display: flex; align-items: center; gap: 5px; position: relative; min-width: 0; }
-.preset-wrap::after { content: ""; height: 6px; width: 6px; border: solid #647566; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); position: absolute; right: 9px; top: 11px; pointer-events: none; }
-select { appearance: none; background: transparent; max-width: 100%; color: var(--ink); border: 0; border-radius: 6px; padding: 6px 23px 6px 5px; font-size: .875rem; font-weight: 720; }
+.preset-title { color: var(--ink); padding: 6px 5px; font-size: .875rem; font-weight: 720; }
 .landscape-icon { display: inline-block; width: 20px; height: 18px; flex: none; color: var(--green); position: relative; }
 .landscape-icon::before, .landscape-icon::after { content: ""; display: block; position: absolute; border: 1.5px solid currentColor; border-width: 1.5px 0 0 1.5px; transform: rotate(45deg); border-radius: 2px; }
 .landscape-icon::before { width: 10px; height: 10px; left: 2px; top: 6px; }
