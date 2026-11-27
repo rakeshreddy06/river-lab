@@ -24,7 +24,7 @@
   }
 
   const landscapes = {
-    valley: { seed: 3, gridWidth: 500, gridHeight: 500, cell: 100, relief: 195, slope: 42, bank: 1.4, width: 1.05, discharge: 16000, depth: 1.75, lakes: true },
+    valley: { seed: 3, gridWidth: 600, gridHeight: 350, cell: 100, relief: 142, slope: 38, bank: 1.35, width: 1.15, discharge: 16000, depth: 1.75, lakes: true },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
     plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24, lakes: true },
     grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
@@ -33,17 +33,17 @@
   };
 
   function channelCenter(x, name) {
-    const freq = name === "valley" ? 3.8 : 1.7;
+    const freq = name === "valley" ? 3.2 : 1.7;
     const bend = Math.sin(TAU * (freq * x - 0.15));
-    const riffle = Math.sin(TAU * ((name === "valley" ? 7.5 : 3.55) * x + 0.22));
-    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.11 : 0.13;
+    const riffle = Math.sin(TAU * ((name === "valley" ? 6.4 : 3.55) * x + 0.22));
+    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.13 : 0.13;
     const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
     const base = name === "valley" ? 0.44 + 0.14 * x : 0.31 + 0.41 * x;
     return base + amplitude * bend + 0.036 * riffle + oxbow;
   }
 
   class RiverEngine {
-    constructor(width = 500, height = 500, cell = 100) {
+    constructor(width = 600, height = 350, cell = 100) {
       this.allocate(width, height);
       this.cell = cell;
       this.reset();
@@ -116,8 +116,8 @@
         ]
         : [{ x: this.sourceX, y: this.sourceY, label: "Inlet" }];
 
-      const distScale = multiRiver ? 1.45 : height / 126;
-      const freqScale = multiRiver ? 2.25 : 1;
+      const distScale = multiRiver ? 1.55 : height / 126;
+      const freqScale = multiRiver ? 1.65 : 1;
 
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {

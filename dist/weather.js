@@ -174,8 +174,8 @@ class WatershedWeather {
     const reduced = this.motion.matches;
     this.clock += dt;
 
-    // Drifting clouds and valley mist wisps.
-    const cloudAlpha = (0.06 + 0.11 * intensity) * (reduced ? 0.5 : 1);
+    // Subtle drifting valley mist wisps.
+    const cloudAlpha = (0.02 + 0.04 * intensity) * (reduced ? 0.5 : 1);
     const cloudRgb = intensity > 0.35 ? "182,196,210" : "245,250,252";
     for (const c of this.clouds) {
       const cx = ((c.x + this.clock * c.speed * (1 + intensity)) % 1.3 - 0.15) * w;

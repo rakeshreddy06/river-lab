@@ -372,7 +372,7 @@
       this.azimuth = -0.18;
       this.tilt = 0.66;
       this.updateBasis();
-      this.exaggeration = name === "valley" ? 1.12
+      this.exaggeration = name === "valley" ? 0.95
         : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
       let minX = Infinity;
       let minY = Infinity;
@@ -399,7 +399,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = 2.35;
+      this.zoom = name === "valley" ? 1.95 : 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];

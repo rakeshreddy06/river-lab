@@ -64,8 +64,8 @@ select { appearance: none; background: transparent; max-width: 100%; color: var(
 .segments button:hover { background: #e0e8dc; }
 .segments button[aria-pressed=true] { background: #fff; color: var(--green-dark); box-shadow: 0 1px 3px #14231322; }
 .segments button:disabled { cursor: default; opacity: .44; background: transparent; }
-.map { aspect-ratio: var(--map-aspect, 216 / 126); max-height: 86vh; width: 100%; position: relative; background: #505b39; overflow: hidden; isolation: isolate; }
-.map.relief-view { aspect-ratio: 16 / 10; max-height: 84vh; width: 100%; background: radial-gradient(ellipse at 45% 38%, #3d584b, #202f2e 68%, #152425); }
+.map { aspect-ratio: 216 / 126; max-height: 86vh; width: 100%; position: relative; background: #505b39; overflow: hidden; isolation: isolate; }
+.map.relief-view { aspect-ratio: 216 / 126; max-height: 84vh; width: 100%; background: radial-gradient(ellipse at 45% 38%, #3d584b, #202f2e 68%, #152425); }
 .relief-view #relief { filter: drop-shadow(0 12px 13px #0b1716b3); }
 .relief-view .north i { transform: rotate(-13deg); }
 .relief-view .map-scale i { transform-origin: left; transform: skewY(8deg); }
