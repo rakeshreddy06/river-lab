@@ -459,6 +459,21 @@
     zoom(relief.camera.zoom * Math.exp(-clamp(event.deltaY, -160, 160) * 0.002),
       (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
   }, { passive: false });
+  const fullscreenButton = byId("fullscreen");
+  const syncFullscreen = () => {
+    const active = document.fullscreenElement === viewport;
+    fullscreenButton.setAttribute("aria-pressed", String(active));
+    fullscreenButton.textContent = active ? "Exit full" : "Fullscreen";
+    placeMapLabels();
+    dirty = true;
+  };
+  fullscreenButton.addEventListener("click", async () => {
+    try {
+      if (document.fullscreenElement === viewport) await document.exitFullscreen();
+      else await viewport.requestFullscreen();
+    } catch {}
+  });
+  document.addEventListener("fullscreenchange", syncFullscreen);
   byId("expand").addEventListener("click", () => {
     const wide = document.body.classList.toggle("expanded");
     byId("expand").setAttribute("aria-pressed", String(wide));
@@ -557,6 +572,8 @@
       if (event.code === "Space" && !event.target.closest("button")) {
         event.preventDefault();
         setPlaying(!running);
+      } else if (event.key.toLowerCase() === "f") {
+        fullscreenButton.click();
       }
       const index = Number(event.key) - 1;
       if (toolButtons[index]) chooseTool(toolButtons[index].dataset.tool);
