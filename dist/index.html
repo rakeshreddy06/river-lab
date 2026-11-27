@@ -6,15 +6,15 @@
   <meta name="theme-color" content="#f5f5ed">
   <meta name="description" content="An interactive terrain and river-flow physics sandbox.">
   <title>River Lab — Watershed sandbox</title>
-  <link rel="stylesheet" href="./style.css?v=20261127m">
-  <script defer src="./ground.js?v=20261127m"></script>
-  <script defer src="./terrain.js?v=20261127m"></script>
-  <script defer src="./engine.js?v=20261127m"></script>
-  <script defer src="./map.js?v=20261127m"></script>
-  <script defer src="./weather.js?v=20261127m"></script>
-  <script defer src="./wildlife.js?v=20261127m"></script>
-  <script defer src="./relief.js?v=20261127m"></script>
-  <script defer src="./app.js?v=20261127m"></script>
+  <link rel="stylesheet" href="./style.css?v=20261127n">
+  <script defer src="./ground.js?v=20261127n"></script>
+  <script defer src="./terrain.js?v=20261127n"></script>
+  <script defer src="./engine.js?v=20261127n"></script>
+  <script defer src="./map.js?v=20261127n"></script>
+  <script defer src="./weather.js?v=20261127n"></script>
+  <script defer src="./wildlife.js?v=20261127n"></script>
+  <script defer src="./relief.js?v=20261127n"></script>
+  <script defer src="./app.js?v=20261127n"></script>
 </head>
 <body>
   <header class="topbar">
@@ -64,8 +64,9 @@
           <canvas id="surface" tabindex="0" aria-label="Editable watershed map. Use the arrow keys to move the brush and Enter to apply it." aria-describedby="map-instructions"></canvas>
           <canvas id="weather-fx" aria-hidden="true"></canvas>
           <div id="map-navigation" class="map-navigation" aria-label="3D camera controls">
-            <button id="rotate" aria-pressed="false" title="Drag to rotate 3D view (or right-drag)">Rotate</button>
-            <button id="pan" aria-pressed="false" title="Drag to move around the map">Pan</button>
+            <button id="rotate" aria-pressed="false" title="Drag to rotate 3D view (or right-drag / Q & E)">Rotate</button>
+            <div class="nav-pair"><button id="rot-left" aria-label="Rotate left" title="Rotate left (Q)">⟲</button><button id="rot-right" aria-label="Rotate right" title="Rotate right (E)">⟳</button></div>
+            <button id="pan" aria-pressed="false" title="Drag to move around the map (or WASD)">Pan</button>
             <button id="zoom-out" aria-label="Zoom out">−</button>
             <button id="zoom-in" aria-label="Zoom in">+</button>
             <button id="overview" title="Show the entire watershed">Fit</button>

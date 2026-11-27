@@ -305,9 +305,10 @@
   });
   surface.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary) return;
-    if (reliefActive && (event.button === 2 || (event.button === 0 && (rotateMode || event.altKey)))) {
+    if (reliefActive && (event.button === 2 || event.button === 1 || (event.button === 0 && (rotateMode || event.altKey)))) {
+      if (event.button === 1) event.preventDefault();
       drag = { mode: "rotate", x: event.clientX, y: event.clientY, id: event.pointerId };
-      surface.setPointerCapture(event.pointerId);
+      try { surface.setPointerCapture(event.pointerId); } catch {}
       pointer = null;
       dirty = true;
       return;
@@ -315,7 +316,7 @@
     if (event.button !== 0) return;
     if (reliefActive && (panMode || event.shiftKey)) {
       drag = { mode: "pan", x: event.clientX, y: event.clientY, id: event.pointerId };
-      surface.setPointerCapture(event.pointerId);
+      try { surface.setPointerCapture(event.pointerId); } catch {}
       pointer = null;
       dirty = true;
       return;
@@ -433,6 +434,18 @@
   }
 
   byId("rotate").addEventListener("click", () => setRotate(!rotateMode));
+  byId("rot-left").addEventListener("click", () => {
+    if (!reliefActive) return;
+    relief.camera.rotate(-Math.PI / 6, 0);
+    placeMapLabels();
+    dirty = true;
+  });
+  byId("rot-right").addEventListener("click", () => {
+    if (!reliefActive) return;
+    relief.camera.rotate(Math.PI / 6, 0);
+    placeMapLabels();
+    dirty = true;
+  });
   byId("pan").addEventListener("click", () => setPan(!panMode));
   byId("zoom-in").addEventListener("click", () => zoom(relief.camera.zoom * 1.32));
   byId("zoom-out").addEventListener("click", () => zoom(relief.camera.zoom / 1.32));
@@ -558,8 +571,12 @@
   document.addEventListener("keydown", (event) => {
     if (help.open || event.target.matches("input, select, textarea, [contenteditable]")) return;
     const key = event.key.toLowerCase();
-    if (reliefActive && !event.ctrlKey && !event.metaKey && !event.altKey && ["w", "a", "s", "d"].includes(key)) {
-      relief.camera.pan((key === "d" ? 0.06 : key === "a" ? -0.06 : 0), (key === "w" ? 0.06 : key === "s" ? -0.06 : 0));
+    if (reliefActive && !event.ctrlKey && !event.metaKey && !event.altKey && ["w", "a", "s", "d", "q", "e"].includes(key)) {
+      if (key === "q" || key === "e") {
+        relief.camera.rotate(key === "q" ? -0.08 : 0.08, 0);
+      } else {
+        relief.camera.pan((key === "d" ? 0.06 : key === "a" ? -0.06 : 0), (key === "w" ? 0.06 : key === "s" ? -0.06 : 0));
+      }
       placeMapLabels();
       dirty = true;
       return;
