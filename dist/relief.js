@@ -399,7 +399,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = name === "valley" ? 1.62 : 2.35;
+      this.zoom = 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];
@@ -674,6 +674,9 @@
         canvas.width = width;
         canvas.height = height;
         gl.viewport(0, 0, width, height);
+        const aspect = width / height;
+        camera.fullFrame[1] = camera.fullFrame[0] / aspect;
+        camera.frame[1] = camera.frame[0] / aspect;
       }
       if (upload || !this.uploaded) {
         for (let i = 0; i < model.size; i++) {
