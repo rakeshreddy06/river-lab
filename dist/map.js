@@ -99,7 +99,8 @@
           const canopyBoost = name === "amazon" ? 1.45 : name === "grandcanyon" ? 0.18 : 1;
           const canopy = clamp((vegetation - (name === "amazon" ? 0.32 : 0.55)) * 68, 0, 37) * canopyBoost * clamp((100 - elevation) / 55, 0, 1);
           const stone = clamp((Math.hypot(dx, dy) - 2.2) * 0.07, 0, 0.38);
-          const snow = name === "himalayas" ? clamp((elevation - 115) / 55, 0, 0.88) : 0;
+          const snow = name === "himalayas" ? clamp((elevation - 115) / 55, 0, 0.88)
+            : (name === "valley" ? clamp((elevation - 180) / 55, 0, 0.78) : 0);
           const strata = name === "grandcanyon" ? 0.88 + 0.12 * Math.sin(elevation * 0.32) : 1;
           const shaded = clamp(lighting, 0.40, 1.36) * (1 - 0.17 * contour) * strata;
           const r = mix(mix(low[1], high[1], t) - canopy * 1.42 + earth, 160, stone) * shaded + micro;
@@ -153,9 +154,9 @@
           pixels[o + 1] = mix(mix(226, 211, low), 149, high);
           pixels[o + 2] = mix(mix(203, 110, low), 91, high);
         } else {
-          pixels[o] = mix(75, 15, tone) + glint * 0.75;
-          pixels[o + 1] = mix(171, 101, tone) + glint;
-          pixels[o + 2] = mix(146, 129, tone) + glint;
+          pixels[o] = mix(64, 12, tone) + glint * 0.75;
+          pixels[o + 1] = mix(178, 92, tone) + glint;
+          pixels[o + 2] = mix(164, 146, tone) + glint;
         }
         pixels[o + 3] = coverage * (view === "terrain" ? 244 : 250);
       }

@@ -6,7 +6,8 @@
   const SPECIES = [
     { kind: 0, speed: 1.35, coat: "#f2efe4", accent: "#c8bfa8" }, // Mountain goat
     { kind: 1, speed: 1.65, coat: "#b97a4b", accent: "#734625" }, // Mountain deer
-    { kind: 2, speed: 1.15, coat: "#5a4235", accent: "#2f211a" }  // Alpine ram / yak
+    { kind: 2, speed: 1.15, coat: "#5a4235", accent: "#2f211a" }, // Alpine ram / yak
+    { kind: 3, speed: 1.50, coat: "#d9a964", accent: "#8c5c2b" }  // Golden elk
   ];
 
   class MountainWildlife {

@@ -8,6 +8,22 @@ class WatershedWeather {
     this.drops = Array.from({ length: 900 }, () => ({
       x: Math.random(), y: Math.random(), near: Math.random()
     }));
+    this.clouds = Array.from({ length: 8 }, (_, i) => ({
+      x: (i + Math.random() * 0.6) / 8,
+      y: 0.08 + Math.random() * 0.68,
+      rx: 0.10 + Math.random() * 0.11,
+      ry: 0.035 + Math.random() * 0.045,
+      speed: 0.005 + Math.random() * 0.007
+    }));
+    this.birds = Array.from({ length: 7 }, () => ({
+      cx: 0.14 + Math.random() * 0.72,
+      cy: 0.12 + Math.random() * 0.66,
+      radius: 0.035 + Math.random() * 0.055,
+      angle: Math.random() * Math.PI * 2,
+      speed: (0.22 + Math.random() * 0.25) * (Math.random() < 0.5 ? 1 : -1),
+      flap: Math.random() * Math.PI * 2,
+      size: 3.2 + Math.random() * 2.2
+    }));
     this.audio = null;
     this.rumbling = new Set();
     this.enabled = true;
@@ -44,6 +60,17 @@ class WatershedWeather {
       this.rainGain.gain.value = 0;
       this.rainSource.connect(this.filter).connect(this.rainGain).connect(this.audio.destination);
       this.rainSource.start();
+      this.streamSource = this.audio.createBufferSource();
+      this.streamSource.buffer = this.noise;
+      this.streamSource.loop = true;
+      this.streamFilter = this.audio.createBiquadFilter();
+      this.streamFilter.type = "bandpass";
+      this.streamFilter.frequency.value = 460;
+      this.streamFilter.Q.value = 0.7;
+      this.streamGain = this.audio.createGain();
+      this.streamGain.gain.value = 0;
+      this.streamSource.connect(this.streamFilter).connect(this.streamGain).connect(this.audio.destination);
+      this.streamSource.start();
       this.audio.addEventListener("statechange", () => this.onAudioChange?.());
     }
     return true;
@@ -85,6 +112,10 @@ class WatershedWeather {
     const level = this.enabled && running ? Math.min(1, Math.sqrt(rain / 180)) : 0;
     this.rainGain.gain.setTargetAtTime(level * 0.16, this.audio.currentTime, 0.12);
     this.filter.frequency.setTargetAtTime(1400 + 4200 * level, this.audio.currentTime, 0.15);
+    if (this.streamGain) {
+      const ambient = this.enabled && running ? 0.028 + 0.018 * level : 0;
+      this.streamGain.gain.setTargetAtTime(ambient, this.audio.currentTime, 0.25);
+    }
     if (!level || rain < 40) this.stopThunder();
   }
 
@@ -95,7 +126,16 @@ class WatershedWeather {
     for (let i = 1; i <= 13; i++) {
       points.push([points[i - 1][0] + (Math.random() - 0.5) * 0.029, endY * i / 13]);
     }
-    this.bolt = { points, when: this.clock };
+    const forks = [];
+    for (const startIdx of [4, 8]) {
+      const branch = [points[startIdx]];
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      for (let j = 1; j <= 5; j++) {
+        branch.push([branch[j - 1][0] + dir * (0.008 + Math.random() * 0.012), branch[j - 1][1] + endY * 0.055]);
+      }
+      forks.push(branch);
+    }
+    this.bolt = { points, forks, when: this.clock };
     if (!this.isSoundRunning()) return;
     this.heardStrike = true;
     const ctx = this.audio;
@@ -131,11 +171,54 @@ class WatershedWeather {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const intensity = Math.min(1, Math.sqrt(model.rain / 180));
+    const reduced = this.motion.matches;
+    this.clock += dt;
+
+    // Drifting clouds and valley mist wisps.
+    const cloudAlpha = (0.06 + 0.11 * intensity) * (reduced ? 0.5 : 1);
+    const cloudRgb = intensity > 0.35 ? "182,196,210" : "245,250,252";
+    for (const c of this.clouds) {
+      const cx = ((c.x + this.clock * c.speed * (1 + intensity)) % 1.3 - 0.15) * w;
+      const cy = c.y * h;
+      const rx = c.rx * w;
+      const ry = c.ry * h;
+      const grad = ctx.createRadialGradient(cx, cy, rx * 0.12, cx, cy, rx);
+      grad.addColorStop(0, `rgba(${cloudRgb},${cloudAlpha})`);
+      grad.addColorStop(1, `rgba(${cloudRgb},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soaring mountain birds / eagles circling above peaks.
+    if (!reduced) {
+      ctx.strokeStyle = intensity > 0.5 ? "rgba(26,38,44,0.45)" : "rgba(28,38,32,0.58)";
+      ctx.lineWidth = 1.15;
+      ctx.lineCap = "round";
+      for (const b of this.birds) {
+        const theta = b.angle + this.clock * b.speed;
+        const bx = (b.cx + Math.cos(theta) * b.radius) * w;
+        const by = (b.cy + Math.sin(theta) * b.radius * 0.62) * h;
+        const heading = theta + (b.speed > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const wing = Math.sin(this.clock * 4.2 + b.flap) * 0.45;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(heading);
+        ctx.beginPath();
+        ctx.moveTo(-b.size, -b.size * (0.55 + wing));
+        ctx.quadraticCurveTo(0, -b.size * 0.15, b.size * 0.35, 0);
+        ctx.quadraticCurveTo(0, b.size * 0.15, -b.size, b.size * (0.55 + wing));
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (!intensity) {
-      this.reset();
+      this.bolt = null;
+      this.rings = [];
       return;
     }
-    this.clock += dt;
     if (model.rain < 40) {
       this.nextStrike = this.clock + 2.4;
       this.bolt = null;
@@ -149,7 +232,6 @@ class WatershedWeather {
     mist.addColorStop(1, 'rgba(30,45,59,' + (0.12 * intensity) + ')');
     ctx.fillStyle = mist;
     ctx.fillRect(0, 0, w, h);
-    const reduced = this.motion.matches;
     const count = Math.min(this.drops.length, Math.ceil(w * h / 1200 * intensity * (reduced ? 0.16 : 1)));
     for (let layer = 0; layer < 3; layer++) {
       ctx.beginPath();
@@ -194,6 +276,14 @@ class WatershedWeather {
         ctx.beginPath();
         this.bolt.points.forEach(([x,y], i) => i ? ctx.lineTo(x*w,y*h) : ctx.moveTo(x*w,y*h));
         ctx.stroke();
+        if (this.bolt.forks) {
+          ctx.lineWidth = 0.95;
+          ctx.beginPath();
+          for (const fork of this.bolt.forks) {
+            fork.forEach(([x,y], i) => i ? ctx.lineTo(x*w,y*h) : ctx.moveTo(x*w,y*h));
+          }
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }

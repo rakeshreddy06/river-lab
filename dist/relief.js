@@ -149,18 +149,21 @@
     if (dot(normal, uEye) < 0.0) normal = -normal;
     if (vAnimal > 0.5) {
       vec3 coat = vShade < 0.5 ? vec3(0.95, 0.93, 0.87)
-        : (vShade < 1.5 ? vec3(0.73, 0.48, 0.29) : vec3(0.35, 0.25, 0.19));
+        : (vShade < 1.5 ? vec3(0.73, 0.48, 0.29)
+        : (vShade < 2.5 ? vec3(0.35, 0.25, 0.19) : vec3(0.84, 0.66, 0.40)));
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
       outColor = vec4(coat * (0.58 + 0.52 * sunlit) * (1.0 - uRain * 0.14), 1.0);
       return;
     }
     if (vTree > 0.5) {
       float hue = hash(floor(vCell));
-      vec3 branch = mix(vec3(0.065,0.17,0.117), vec3(0.21,0.31,0.163), hue);
-      if (uPreset > 2.5 && uPreset < 3.5) branch = mix(vec3(0.045,0.19,0.085), vec3(0.14,0.33,0.13), hue);
+      float autumn = hash(floor(vCell) + vec2(19.0, 7.0));
+      vec3 branch = mix(vec3(0.055,0.18,0.11), vec3(0.22,0.34,0.15), hue);
+      if (autumn > 0.84 && uPreset < 0.5) branch = mix(branch, vec3(0.56, 0.42, 0.14), 0.72);
+      if (uPreset > 2.5 && uPreset < 3.5) branch = mix(vec3(0.035,0.20,0.08), vec3(0.15,0.36,0.12), hue);
       float sunlit = max(0.0, dot(normalize(vNormal), sun));
       float tips = smoothstep(0.13,0.89,vShade);
-      vec3 needles = branch * (0.53 + 0.60 * sunlit + 0.30 * tips);
+      vec3 needles = branch * (0.55 + 0.62 * sunlit + 0.30 * tips);
       outColor = vec4(needles * (1.0 - uRain * 0.12), 1);
       return;
     }
@@ -205,19 +208,27 @@
       vec3 redRock = mix(vec3(0.56, 0.24, 0.14), vec3(0.79, 0.44, 0.24), strataBand) * (0.76 + 0.38 * cracks);
       stone = mix(stone, redRock, grandTone * 0.88);
       vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27 + grandTone * 0.38, 0.0, 1.0));
-      float snow = himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade));
-      dry = mix(dry, vec3(0.89, 0.93, 0.97), snow);
+      float peakSnow = float(uPreset < 0.5) * smoothstep(168.0, 224.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.40, 0.78, grade));
+      float snow = max(peakSnow, himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade)));
+      dry = mix(dry, vec3(0.90, 0.94, 0.98), snow);
       dry *= mix(1.0, 0.79, uRain);
       float shore = smoothstep(0.01, 0.15, depth) * (1.0 - smoothstep(0.13, 0.32, depth));
       vec2 margin = vec2(2.7 + mottling * 2.0, 0.0);
       float nearby = max(max(sampleGrid(p + margin).g, sampleGrid(p - margin).g),
                          max(sampleGrid(p + margin.yx).g, sampleGrid(p - margin.yx).g));
+      float wideNear = max(max(sampleGrid(p + margin * 2.4).g, sampleGrid(p - margin * 2.4).g),
+                           max(sampleGrid(p + margin.yx * 2.4).g, sampleGrid(p - margin.yx * 2.4).g));
+      float riparian = smoothstep(0.04, 0.45, wideNear) * (1.0 - rockiness) * (1.0 - grandTone * 0.75);
+      dry = mix(dry, vec3(0.17, 0.39, 0.18) * (0.85 + 0.3 * mottling), riparian * 0.45);
       float gravel = smoothstep(0.08, 0.58, nearby) * (1.0 - smoothstep(0.01, 0.26, grade));
       vec3 pebbles = mix(vec3(0.36,0.34,0.26), vec3(0.73,0.69,0.54), 0.70 * speckle + 0.30 * mottling);
       dry = mix(dry, pebbles * (1.0 - uRain * 0.14), max(shore, gravel * 0.88));
       float diffuse = max(0.0, dot(normal, sun));
-      color = dry * (0.64 + 0.76 * diffuse * (1.0 - vShade * 0.77)) * (0.92 + 0.18 * speckle)
-        + vec3(0.025, 0.044, 0.048) * (1.0 - diffuse * 0.8);
+      float cloudShadow = 0.87 + 0.16 * noise(p * 0.022 + vec2(uTime * 0.008, uTime * 0.003));
+      color = dry * (0.64 + 0.78 * diffuse * cloudShadow * (1.0 - vShade * 0.77)) * (0.92 + 0.18 * speckle)
+        + vec3(0.025, 0.044, 0.052) * (1.0 - diffuse * 0.8);
+      float haze = clamp((0.18 - clamp(height / 320.0, 0.0, 0.18)) * (0.45 + 0.55 * uRain), 0.0, 0.16);
+      color = mix(color, vec3(0.56, 0.67, 0.74), haze);
 
       if (uLayer != 0) {
         // Desaturate the land beneath the analytic overlays.
@@ -239,8 +250,8 @@
         float wave = sin(dot(p, vec2(2.4, 1.2)) - uTime * 1.7) * 0.5 + 0.5;
         vec3 waterNormal = normalize(vec3((ripple - 0.5) * 0.29, (wave - 0.5) * 0.18, 1.0));
         float shimmer = pow(max(0.0, dot(waterNormal, normalize(uEye + sun))), 14.0);
-        float clarity = exp(-1.39 * depth);
-        vec3 water = mix(vec3(0.052, 0.245, 0.272), vec3(0.25, 0.51, 0.43), clarity);
+        float clarity = exp(-1.25 * depth);
+        vec3 water = mix(vec3(0.032, 0.195, 0.285), vec3(0.24, 0.56, 0.49), clarity);
         float fresnel = pow(1.0 - max(0.0, dot(waterNormal, uEye)), 3.0);
         water = mix(water, vec3(0.55, 0.68, 0.73), 0.12 + fresnel * 0.65 + uRain * 0.10);
         water = mix(water, pebbles * vec3(0.64,0.85,0.76), 0.62 * exp(-4.0 * depth));
@@ -555,7 +566,7 @@
       for (let y = 2; y < model.height - 2; y += 2) {
         for (let x = 2; x < model.width - 2; x += 2) {
           const cover = noise(x * 0.053, y * 0.053, 32) * 0.61 + noise(x * 0.016, y * 0.016, 23) * 0.39;
-          if (cover < 0.49 || grain(x,y,15) > (cover - 0.47) * 2.9) continue;
+          if (cover < 0.44 || grain(x,y,15) > (cover - 0.42) * 3.1) continue;
           instances.push(x + grain(x,y,1) * 1.8, y + grain(x,y,2) * 1.8, 7 + 12 * grain(x,y,3));
         }
       }
@@ -599,7 +610,7 @@
 
       this.animalBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this.animalBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(96 * 4), gl.DYNAMIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(128 * 4), gl.DYNAMIC_DRAW);
       const inst = gl.getAttribLocation(this.program, "aAnimal");
       gl.enableVertexAttribArray(inst);
       gl.vertexAttribPointer(inst, 4, gl.FLOAT, false, 0, 0);

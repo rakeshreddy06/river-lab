@@ -44,7 +44,7 @@
   };
 
   const weather = new WatershedWeather(byId("weather-fx"));
-  const wildlife = new MountainWildlife(80);
+  const wildlife = new MountainWildlife(100);
   const topbarCaption = document.querySelector(".topbar-caption");
   const mapScaleLabel = document.querySelector(".map-scale span");
   const weatherButtons = [...document.querySelectorAll("[data-rain]")];
@@ -515,7 +515,7 @@
       }
       wildlife.update(elapsed, model);
     }
-    if (dirty || (running && model.rain > 0)) weather.draw(running ? elapsed : 0, model, mapLocation);
+    if (dirty || running) weather.draw(running ? elapsed : 0, model, mapLocation);
     if (dirty || terrainChanged || simulated > 0 || running) {
       const radius = Number(controls.radius.value) / model.cell;
       if (reliefActive) {
