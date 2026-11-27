@@ -36,7 +36,7 @@
       mat2 rot = mat2(c, s, -s, c);
       vec2 xy = (aAnimal.xy - (uSize - 1.0) * 0.5) * 4.0 + rot * aCell.xy * size;
       vec3 world = vec3(xy, base.r * uRelief + (aCell.z * size) + bob);
-      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 2400.0, 1.0);
+      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 3200.0, 1.0);
       if (base.g > 0.12) gl_Position = vec4(3,3,3,1);
       vWorld = world;
       vCell = aAnimal.xy;
@@ -52,7 +52,7 @@
       mat2 rotation = mat2(cos(spin), sin(spin), -sin(spin), cos(spin));
       vec2 xy = (aTree.xy - (uSize - 1.0) * 0.5) * 4.0 + rotation * aCell.xy * aTree.z;
       vec3 world = vec3(xy, base.r * uRelief + aCell.z * aTree.z);
-      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 2400.0, 1.0);
+      gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame, -dot(uEye, world) / 3200.0, 1.0);
       if (base.g > 0.08 || (uPreset > 1.5 && uPreset < 2.5 && base.r < 115.0) || (uPreset > 3.5 && base.r > 88.0)) {
         gl_Position = vec4(3,3,3,1);
       }
@@ -69,7 +69,7 @@
     float elevation = aCell.z > 1.5 ? min(-8.0, top - 4.0) : top;
     vec3 world = vec3((aCell.xy - (uSize - 1.0) * 0.5) * 4.0, elevation * uRelief);
     gl_Position = vec4((vec2(dot(uRight, world), dot(uUp, world)) - uOffset) / uFrame,
-      -dot(uEye, world) / 2400.0, 1.0);
+      -dot(uEye, world) / 3200.0, 1.0);
     vWorld = world;
     vCell = aCell.xy;
     vWall = min(1.0, aCell.z);
@@ -372,7 +372,8 @@
       this.azimuth = -0.18;
       this.tilt = 0.66;
       this.updateBasis();
-      this.exaggeration = name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43;
+      this.exaggeration = name === "valley" ? 1.25
+        : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -398,7 +399,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = name === "valley" ? 2.15 : 2.35;
+      this.zoom = name === "valley" ? 1.65 : 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];
@@ -469,7 +470,7 @@
         return { x, y, gap: ray[2] + this.eye[2] * distance - this.height(x, y) };
       };
       let previous = null;
-      for (let distance = 1400; distance >= -1200; distance -= 4) {
+      for (let distance = 1800; distance >= -1600; distance -= 4) {
         const hit = sample(distance);
         if (hit && hit.gap <= 0) {
           if (!previous && hit.gap < -5) return null;
