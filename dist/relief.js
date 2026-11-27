@@ -64,7 +64,7 @@
       vec2 xy = (aTree.xy - (uSize - 1.0) * 0.5) * 4.0 + rotation * aCell.xy * aTree.z;
       vec3 world = vec3(xy, base.r * uRelief + aCell.z * aTree.z);
       gl_Position = projectWorld(world);
-      if (base.g > 0.08 || (uPreset > 1.5 && uPreset < 2.5 && base.r < 115.0) || (uPreset > 3.5 && base.r > 88.0)) {
+      if (base.g > 0.08 || base.r > 135.0) {
         gl_Position = vec4(3,3,3,1);
       }
       vWorld = world;
@@ -234,7 +234,7 @@
       vec3 redRock = mix(vec3(0.56, 0.24, 0.14), vec3(0.79, 0.44, 0.24), strataBand) * (0.76 + 0.38 * cracks);
       stone = mix(stone, redRock, grandTone * 0.88);
       vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27 + grandTone * 0.38, 0.0, 1.0));
-      float peakSnow = float(uPreset < 0.5) * smoothstep(168.0, 224.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.40, 0.78, grade));
+      float peakSnow = float(uPreset < 0.5) * smoothstep(132.0, 192.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.42, 0.80, grade));
       float springSnow = float(uSeason < 0.5) * smoothstep(118.0, 172.0, height + (mottling - 0.5) * 24.0) * (1.0 - smoothstep(0.40, 0.78, grade));
       float winterSnow = float(uSeason > 2.5) * smoothstep(16.0, 68.0, height + (mottling - 0.5) * 22.0) * (1.0 - smoothstep(0.46, 0.84, grade));
       float snow = max(max(peakSnow, max(springSnow, winterSnow)), himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade)));
@@ -278,8 +278,8 @@
         float wave = sin(dot(p, vec2(2.4, 1.2)) - uTime * 1.7) * 0.5 + 0.5;
         vec3 waterNormal = normalize(vec3((ripple - 0.5) * 0.29, (wave - 0.5) * 0.18, 1.0));
         float shimmer = pow(max(0.0, dot(waterNormal, normalize(uEye + sun))), 14.0);
-        float clarity = exp(-1.25 * depth);
-        vec3 water = mix(vec3(0.032, 0.195, 0.285), vec3(0.24, 0.56, 0.49), clarity);
+        float clarity = exp(-1.20 * depth);
+        vec3 water = mix(vec3(0.025, 0.22, 0.32), vec3(0.24, 0.62, 0.58), clarity);
         float fresnel = pow(1.0 - max(0.0, dot(waterNormal, uEye)), 3.0);
         water = mix(water, vec3(0.55, 0.68, 0.73), 0.12 + fresnel * 0.65 + uRain * 0.10);
         water = mix(water, pebbles * vec3(0.64,0.85,0.76), 0.62 * exp(-4.0 * depth));

@@ -128,7 +128,7 @@
       }
     }
 
-    const raw = [];
+    const raw = [{ x: start.x, y: start.y }];
     for (let cur = hit; cur !== -1; cur = parent[cur]) {
       raw.push({
         x: Math.min(width - 1, (cur % cw) * 4 + 2),
@@ -136,6 +136,7 @@
       });
     }
     raw.reverse();
+    raw[0] = { x: start.x, y: start.y };
     // Smooth coarse waypoints into natural sweeping river bends.
     for (let pass = 0; pass < 4; pass++) {
       for (let i = 1; i < raw.length - 1; i++) {
@@ -217,17 +218,15 @@
         const warpX = u + 0.14 * (fbm(u * 3.5, v * 3.5, seed + 30) - 0.5);
         const warpY = v + 0.14 * (fbm(u * 3.5 + 5.2, v * 3.5 + 1.8, seed + 40) - 0.5);
 
-        const ridge = ridged(warpX * 4.4, warpY * 2.8, seed);
+        const ridge = ridged(warpX * 4.8, warpY * 3.1, seed);
         const massif = fbm(warpX * 3.2, warpY * 2.1, seed + 10);
-        const detail = fbm(u * 16, v * 10, seed + 20);
+        const detail = fbm(u * 18, v * 11, seed + 20);
 
-        // Alpine spine in West/North/South, descending toward an eastern fjord/delta bay.
-        const westAlpine = 135 * (1 - u) ** 1.15;
-        const rimBoost = 55 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.25);
-        const peaks = (195 * ridge + 70 * massif + 22 * detail) * (0.45 + 0.55 * (1 - 0.45 * u));
-        // Subtle terraced rock benches in southern highlands.
-        let h = 10 + westAlpine + rimBoost + peaks;
-        if (v > 0.55 && h > 90) h += Math.sin(h * 0.16) * 3.5;
+        // Towering Himalayan alpine peaks, knife-edge ridges, and deep glacial valleys.
+        const westAlpine = 155 * (1 - u) ** 1.1;
+        const rimBoost = 72 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.22);
+        const peaks = (255 * ridge + 72 * massif + 26 * detail) * (0.50 + 0.50 * (1 - 0.35 * u));
+        let h = 12 + westAlpine + rimBoost + peaks;
         bed[y * width + x] = h;
       }
     }
