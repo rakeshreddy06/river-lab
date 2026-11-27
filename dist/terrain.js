@@ -28,9 +28,10 @@
   };
 
   function channelCenter(x) {
-    const bend = Math.sin(TAU * (2.2 * x - 0.15));
-    const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    return 0.45 + 0.10 * x + 0.125 * bend + 0.036 * riffle;
+    const bend = Math.sin(TAU * (2.4 * x - 0.15));
+    const secondary = Math.sin(TAU * (5.1 * x + 0.35));
+    const spur = (noise(x * 7.5, 4.2, 3) - 0.5) * 0.14;
+    return 0.45 + 0.10 * x + 0.11 * bend + 0.045 * secondary + spur;
   }
 
   // Lakes sit on the river corridors (like real mountain valley lakes), so the river
@@ -107,16 +108,16 @@
       if (u > 0.46) return midline[x];
       const t = clamp((u - 0.06) / 0.40, 0, 1);
       const s = t * t * (3 - 2 * t);
-      const bend = 0.065 * Math.sin(TAU * (2.6 * t + 0.15)) * (1 - 0.5 * t);
-      return mix((0.13 + bend) * (height - 1), midline[x], s);
+      const bend = 0.08 * Math.sin(TAU * (3.1 * t + 0.15)) + (noise(u * 9, 1.7, 11) - 0.5) * 0.09;
+      return mix((0.14 + bend * (1 - 0.4 * t)) * (height - 1), midline[x], s);
     });
     const swTrib = Array.from({ length: width }, (_, x) => {
       const u = x / (width - 1);
       if (u > 0.58) return midline[x];
       const t = clamp((u - 0.08) / 0.50, 0, 1);
       const s = t * t * (3 - 2 * t);
-      const bend = 0.07 * Math.cos(TAU * (2.4 * t - 0.1)) * (1 - 0.5 * t);
-      return mix((0.86 + bend) * (height - 1), midline[x], s);
+      const bend = 0.085 * Math.cos(TAU * (2.8 * t - 0.1)) + (noise(u * 8, 5.3, 19) - 0.5) * 0.09;
+      return mix((0.85 + bend * (1 - 0.4 * t)) * (height - 1), midline[x], s);
     });
     const northPeakTrib = Array.from({ length: height }, (_, y) => {
       const joinX = Math.round(0.68 * (width - 1));
@@ -125,8 +126,8 @@
       if (y > joinY) return joinX;
       const t = clamp((y - startY) / Math.max(1, joinY - startY), 0, 1);
       const s = t * t * (3 - 2 * t);
-      const bend = 0.055 * Math.sin(TAU * (2.2 * t + 0.2)) * (1 - 0.4 * t);
-      return mix((0.44 + bend) * (width - 1), joinX, s);
+      const bend = 0.075 * Math.sin(TAU * (2.7 * t + 0.2)) + (noise(t * 7, 2.9, 27) - 0.5) * 0.08;
+      return mix((0.44 + bend * (1 - 0.35 * t)) * (width - 1), joinX, s);
     });
     const southPassTrib = Array.from({ length: height }, (_, y) => {
       const joinX = Math.round(0.82 * (width - 1));
@@ -135,8 +136,8 @@
       if (y < joinY) return joinX;
       const t = clamp((startY - y) / Math.max(1, startY - joinY), 0, 1);
       const s = t * t * (3 - 2 * t);
-      const bend = 0.055 * Math.cos(TAU * (2.1 * t - 0.15)) * (1 - 0.4 * t);
-      return mix((0.58 + bend) * (width - 1), joinX, s);
+      const bend = 0.075 * Math.cos(TAU * (2.6 * t - 0.15)) + (noise(t * 7, 6.1, 31) - 0.5) * 0.08;
+      return mix((0.58 + bend * (1 - 0.35 * t)) * (width - 1), joinX, s);
     });
 
     const nwX = Math.round(0.07 * (width - 1));
@@ -204,8 +205,9 @@
           }
         }
 
-        const shelf = noise(u * 11, rightBank * 4, model.seed);
-        const channelWidth = model.width * (1.55 + 2.1 * shelf + 0.72 * noise(u * 40, rightBank, model.seed));
+        const shelf = noise(u * 14, rightBank * 4, model.seed);
+        const gorge = 0.65 + 0.85 * noise(u * 9, v * 6, model.seed + 5);
+        const channelWidth = model.width * gorge * (1.35 + 1.85 * shelf + 0.65 * noise(u * 40, rightBank, model.seed));
         const transverse = rightBank * distance / channelWidth;
         const barPhase = u * 6.1 + 0.28 * Math.sin(u * 17);
         const barCenter = 0.31 * Math.cos(u * 21);
@@ -213,8 +215,9 @@
           * Math.exp(-((transverse - barCenter) ** 2) / 0.105);
         const channel = (distance / channelWidth) ** 2;
         const bank = model.bank * Math.min(2.3, channel) + bars;
-        // Steep mountain walls rise directly beside the river corridors.
-        const hillExtent = clamp((distance - channelWidth * 0.95) / 26, 0, 1);
+        // Mountain spurs jut into river bends so corridors narrow into gorges and widen into basins.
+        const spurWidth = 22 + 18 * noise(u * 11, v * 9, model.seed + 7);
+        const hillExtent = clamp((distance - channelWidth * 0.85) / spurWidth, 0, 1);
 
         const region = noise(6.4 * u, 4.0 * v, model.seed + 11);
         const biomeVar = noise(3.2 * u + 1.5, 2.4 * v + 2.1, model.seed + 23);
@@ -230,10 +233,10 @@
         let hills = 1.48 * model.relief * alpineBoost * mountainCover * slope * (0.20 + 0.42 * ranges + 0.26 * peaks + 0.08 * micro + 0.28 * ridge ** 2);
         if (biomeVar > 0.58 && hills > 20) hills += Math.sin(hills * 0.19) * 3.2 * slope;
 
-        // Stepped elevation profile along the main valley so rivers descend from high mountains to the outlet.
-        const mainElevation = 96 * (1 - u) ** 1.18 + 6 * Math.sin(u * 14);
-        const basinSlope = 28 * Math.abs(v - midline[x] / (height - 1));
-        bed[i] = 8 + mainElevation + basinSlope + branchLift + bank + hills;
+        // Cascades and stepped mountain valley floors along the entire flow path.
+        const cascade = 8 * Math.sin(TAU * 3.2 * u) + 5 * (noise(u * 10, 2.5, model.seed + 13) - 0.5);
+        const mainElevation = 96 * (1 - u) ** 1.18 + cascade;
+        bed[i] = 8 + mainElevation + branchLift + bank + hills;
         const wet = x >= engine.sourceX - 2 || inBranch;
         const initialDepth = (model.depth ?? 0.85) + 0.11 * noise(u * 13, 7, model.seed);
         water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
