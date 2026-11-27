@@ -170,7 +170,8 @@
           const d = Math.abs(y - nwTrib[x]) / (distScale * Math.hypot(1, g)) / 0.76;
           if (d < distance) {
             distance = d; rightBank = y > nwTrib[x] ? 1 : -1; inBranch = true;
-            branchLift = 14 * (1 - clamp((u - 0.06) / 0.40, 0, 1));
+            const prog = clamp((u - 0.06) / 0.40, 0, 1);
+            branchLift = 92 * (1 - prog) ** 1.15;
           }
         }
         if (u >= 0.08 && u <= 0.58) {
@@ -178,7 +179,8 @@
           const d = Math.abs(y - swTrib[x]) / (distScale * Math.hypot(1, g)) / 0.74;
           if (d < distance) {
             distance = d; rightBank = y > swTrib[x] ? 1 : -1; inBranch = true;
-            branchLift = 14 * (1 - clamp((u - 0.08) / 0.50, 0, 1));
+            const prog = clamp((u - 0.08) / 0.50, 0, 1);
+            branchLift = 72 * (1 - prog) ** 1.15;
           }
         }
         const npJoinY = midline[Math.round(0.68 * (width - 1))];
@@ -187,7 +189,8 @@
           const d = Math.abs(x - northPeakTrib[y]) / (distScale * Math.hypot(1, g)) / 0.72;
           if (d < distance) {
             distance = d; rightBank = x > northPeakTrib[y] ? 1 : -1; inBranch = true;
-            branchLift = 20 * (1 - clamp((y - npY) / Math.max(1, npJoinY - npY), 0, 1));
+            const prog = clamp((y - npY) / Math.max(1, npJoinY - npY), 0, 1);
+            branchLift = 115 * (1 - prog) ** 1.1;
           }
         }
         const spJoinY = midline[Math.round(0.82 * (width - 1))];
@@ -196,12 +199,13 @@
           const d = Math.abs(x - southPassTrib[y]) / (distScale * Math.hypot(1, g)) / 0.72;
           if (d < distance) {
             distance = d; rightBank = x > southPassTrib[y] ? 1 : -1; inBranch = true;
-            branchLift = 18 * (1 - clamp((spY - y) / Math.max(1, spY - spJoinY), 0, 1));
+            const prog = clamp((spY - y) / Math.max(1, spY - spJoinY), 0, 1);
+            branchLift = 85 * (1 - prog) ** 1.15;
           }
         }
 
         const shelf = noise(u * 11, rightBank * 4, model.seed);
-        const channelWidth = model.width * (1.65 + 2.3 * shelf + 0.76 * noise(u * 40, rightBank, model.seed));
+        const channelWidth = model.width * (1.55 + 2.1 * shelf + 0.72 * noise(u * 40, rightBank, model.seed));
         const transverse = rightBank * distance / channelWidth;
         const barPhase = u * 6.1 + 0.28 * Math.sin(u * 17);
         const barCenter = 0.31 * Math.cos(u * 21);
@@ -209,25 +213,27 @@
           * Math.exp(-((transverse - barCenter) ** 2) / 0.105);
         const channel = (distance / channelWidth) ** 2;
         const bank = model.bank * Math.min(2.3, channel) + bars;
-        // Mountains flank the winding river corridors rather than leaving wide flat plains.
-        const hillExtent = clamp((distance - channelWidth * 1.35) / 34, 0, 1);
+        // Steep mountain walls rise directly beside the river corridors.
+        const hillExtent = clamp((distance - channelWidth * 0.95) / 26, 0, 1);
 
         const region = noise(6.4 * u, 4.0 * v, model.seed + 11);
         const biomeVar = noise(3.2 * u + 1.5, 2.4 * v + 2.1, model.seed + 23);
-        const massif = clamp((region - 0.15) / 0.55, 0, 1);
+        const massif = clamp((region - 0.12) / 0.55, 0, 1);
         const massifSmooth = massif * massif * (3 - 2 * massif);
         const ranges = noise(15.0 * u, 9.5 * v, model.seed);
         const peaks = noise(26 * u + 1.4 * ranges, 17 * v, model.seed + 1);
         const micro = noise(46 * u, 30 * v, model.seed + 2);
         const ridge = 1 - Math.abs(2 * noise(8.2 * u + ranges * 0.8, 5.8 * v + peaks * 0.6, model.seed + 3) - 1);
         const alpineBoost = 1 + 0.42 * Math.max(0, 0.42 - v) + 0.24 * Math.max(0, v - 0.64);
-        const mountainCover = 0.44 + 0.56 * massifSmooth;
-        const slope = hillExtent ** (biomeVar > 0.6 ? 1.05 : 1.3);
-        let hills = 1.52 * model.relief * alpineBoost * mountainCover * slope * (0.18 + 0.42 * ranges + 0.28 * peaks + 0.08 * micro + 0.28 * ridge ** 2);
+        const mountainCover = 0.48 + 0.52 * massifSmooth;
+        const slope = hillExtent ** (biomeVar > 0.6 ? 1.0 : 1.2);
+        let hills = 1.48 * model.relief * alpineBoost * mountainCover * slope * (0.20 + 0.42 * ranges + 0.26 * peaks + 0.08 * micro + 0.28 * ridge ** 2);
         if (biomeVar > 0.58 && hills > 20) hills += Math.sin(hills * 0.19) * 3.2 * slope;
 
-        const basinSlope = 14 * Math.abs(v - midline[x] / (height - 1));
-        bed[i] = 4 + model.slope * (1 - u) + basinSlope + branchLift + bank + hills;
+        // Stepped elevation profile along the main valley so rivers descend from high mountains to the outlet.
+        const mainElevation = 96 * (1 - u) ** 1.18 + 6 * Math.sin(u * 14);
+        const basinSlope = 28 * Math.abs(v - midline[x] / (height - 1));
+        bed[i] = 8 + mainElevation + basinSlope + branchLift + bank + hills;
         const wet = x >= engine.sourceX - 2 || inBranch;
         const initialDepth = (model.depth ?? 0.85) + 0.11 * noise(u * 13, 7, model.seed);
         water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
