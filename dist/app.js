@@ -44,7 +44,7 @@
   };
 
   const weather = new WatershedWeather(byId("weather-fx"));
-  const wildlife = new MountainWildlife(100);
+  const wildlife = new MountainWildlife(120);
   const topbarCaption = document.querySelector(".topbar-caption");
   const mapScaleLabel = document.querySelector(".map-scale span");
   const weatherButtons = [...document.querySelectorAll("[data-rain]")];

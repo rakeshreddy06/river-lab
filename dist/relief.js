@@ -29,7 +29,7 @@
     float cy = dot(rel, uUp);
     float cz = -dot(rel, uEye);
     const float near = 20.0;
-    const float far = 12000.0;
+    const float far = 16000.0;
     float clipZ = (cz * (far + near) - 2.0 * far * near) / (far - near);
     return vec4(cx / uProj.x, cy / uProj.y, clipZ, cz);
   }
@@ -158,7 +158,7 @@
     float camDist = length(vWorld - uCamPos);
     vec3 skyFog = mix(vec3(0.68, 0.78, 0.86), vec3(0.43, 0.51, 0.58), uRain);
     if (uSeason > 2.5) skyFog = mix(skyFog, vec3(0.78, 0.85, 0.92), 0.5);
-    float distFog = smoothstep(1400.0, 5600.0, camDist) * 0.65;
+    float distFog = smoothstep(1600.0, 6800.0, camDist) * 0.65;
     vec3 normal = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
     if (dot(normal, uEye) < 0.0) normal = -normal;
     if (vAnimal > 0.5) {
@@ -409,8 +409,8 @@
       const avgZ = (sumZ / Math.max(1, Math.ceil(bed.length / 16))) * this.exaggeration;
       this.target = [0, 0, avgZ * 0.65];
       const worldHalf = Math.max(width, height) * 2;
-      this.maxDist = worldHalf * 2.55;
-      this.zoom = name === "valley" ? 3.2 : 2.55;
+      this.maxDist = worldHalf * 2.6;
+      this.zoom = name === "valley" ? 3.5 : 2.55;
       this.distance = this.maxDist / this.zoom;
       this.updateBasis();
     }

@@ -24,7 +24,7 @@
   }
 
   const landscapes = {
-    valley: { seed: 3, gridWidth: 640, gridHeight: 360, cell: 100, relief: 155, slope: 28, bank: 1.1, width: 1.05, discharge: 15000, depth: 1.55, lakes: true },
+    valley: { seed: 3, gridWidth: 720, gridHeight: 405, cell: 125, relief: 165, slope: 30, bank: 1.15, width: 1.05, discharge: 22000, depth: 1.65, lakes: true },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
     plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24, lakes: true },
     grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
@@ -33,17 +33,17 @@
   };
 
   function channelCenter(x, name) {
-    const freq = name === "valley" ? 2.1 : 1.7;
+    const freq = name === "valley" ? 2.2 : 1.7;
     const bend = Math.sin(TAU * (freq * x - 0.15));
     const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.135 : 0.13;
+    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.125 : 0.13;
     const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
-    const base = name === "valley" ? 0.42 + 0.18 * x : 0.31 + 0.41 * x;
+    const base = name === "valley" ? 0.45 + 0.10 * x : 0.31 + 0.41 * x;
     return base + amplitude * bend + 0.036 * riffle + oxbow;
   }
 
   class RiverEngine {
-    constructor(width = 640, height = 360, cell = 100) {
+    constructor(width = 720, height = 405, cell = 125) {
       this.allocate(width, height);
       this.cell = cell;
       this.reset();
@@ -83,32 +83,59 @@
       sediment.fill(0);
       const midline = Array.from({ length: width }, (_, x) => (height - 1) * channelCenter(x / (width - 1), name));
       const multiRiver = name === "valley";
-      const northTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
+      const nwTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
+        const u = x / (width - 1);
+        if (u > 0.44) return midline[x];
+        const t = clamp((u - 0.07) / 0.37, 0, 1);
+        const s = t * t * (3 - 2 * t);
+        const start = (0.11 + 0.035 * Math.sin(u * 15)) * (height - 1);
+        return mix(start, midline[x], s);
+      }) : null;
+      const swTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
         const u = x / (width - 1);
         if (u > 0.56) return midline[x];
-        const t = clamp(u / 0.56, 0, 1);
-        const smooth = t * t * (3 - 2 * t);
-        const start = (0.14 + 0.04 * Math.sin(u * 13)) * (height - 1);
-        return mix(start, midline[x], smooth);
+        const t = clamp((u - 0.09) / 0.47, 0, 1);
+        const s = t * t * (3 - 2 * t);
+        const start = (0.87 + 0.035 * Math.cos(u * 14)) * (height - 1);
+        return mix(start, midline[x], s);
       }) : null;
-      const southTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
-        const u = x / (width - 1);
-        if (u > 0.70) return midline[x];
-        const t = clamp(u / 0.70, 0, 1);
-        const smooth = t * t * (3 - 2 * t);
-        const start = (0.84 + 0.04 * Math.cos(u * 12)) * (height - 1);
-        return mix(start, midline[x], smooth);
+      const northPeakTrib = multiRiver ? Array.from({ length: height }, (_, y) => {
+        const joinX = Math.round(0.68 * (width - 1));
+        const joinY = midline[joinX];
+        const startY = Math.round(0.06 * (height - 1));
+        if (y > joinY) return joinX;
+        const t = clamp((y - startY) / Math.max(1, joinY - startY), 0, 1);
+        const s = t * t * (3 - 2 * t);
+        const startX = (0.46 + 0.035 * Math.sin(t * 9)) * (width - 1);
+        return mix(startX, joinX, s);
       }) : null;
+      const southPassTrib = multiRiver ? Array.from({ length: height }, (_, y) => {
+        const joinX = Math.round(0.82 * (width - 1));
+        const joinY = midline[joinX];
+        const startY = Math.round(0.93 * (height - 1));
+        if (y < joinY) return joinX;
+        const t = clamp((startY - y) / Math.max(1, startY - joinY), 0, 1);
+        const s = t * t * (3 - 2 * t);
+        const startX = (0.56 + 0.035 * Math.cos(t * 8)) * (width - 1);
+        return mix(startX, joinX, s);
+      }) : null;
+
+      const nwX = Math.round(0.08 * (width - 1));
+      const swX = Math.round(0.10 * (width - 1));
+      const npY = Math.round(0.07 * (height - 1));
+      const spY = Math.round(0.92 * (height - 1));
 
       this.inlets = multiRiver
         ? [
-          { x: this.sourceX, y: this.sourceY, label: "Inlet 1" },
-          { x: this.sourceX, y: northTrib[this.sourceX], label: "Inlet 2" },
-          { x: this.sourceX, y: southTrib[this.sourceX], label: "Inlet 3" }
+          { x: this.sourceX, y: this.sourceY, label: "West Inlet" },
+          { x: nwX, y: nwTrib[nwX], label: "NW Alpine" },
+          { x: swX, y: swTrib[swX], label: "SW Ridge" },
+          { x: Math.round(northPeakTrib[npY]), y: npY, label: "North Peak" },
+          { x: Math.round(southPassTrib[spY]), y: spY, label: "South Pass" }
         ]
         : [{ x: this.sourceX, y: this.sourceY, label: "Inlet" }];
 
-      const distScale = multiRiver ? 1.9 : height / 126;
+      const distScale = multiRiver ? 2.05 : height / 126;
 
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
@@ -119,16 +146,29 @@
           const mainDist = Math.abs(y - midline[x]) / (distScale * Math.hypot(1, gradient));
           let distance = mainDist;
           let rightBank = y > midline[x] ? 1 : -1;
+          let inBranch = false;
           if (multiRiver) {
-            if (u <= 0.56) {
-              const gN = (northTrib[Math.min(width - 1, x + 1)] - northTrib[Math.max(0, x - 1)]) / 2;
-              const dN = Math.abs(y - northTrib[x]) / (distScale * Math.hypot(1, gN)) / 0.78;
-              if (dN < distance) { distance = dN; rightBank = y > northTrib[x] ? 1 : -1; }
+            if (u >= 0.07 && u <= 0.44) {
+              const g = (nwTrib[Math.min(width - 1, x + 1)] - nwTrib[Math.max(0, x - 1)]) / 2;
+              const d = Math.abs(y - nwTrib[x]) / (distScale * Math.hypot(1, g)) / 0.76;
+              if (d < distance) { distance = d; rightBank = y > nwTrib[x] ? 1 : -1; inBranch = true; }
             }
-            if (u <= 0.70) {
-              const gS = (southTrib[Math.min(width - 1, x + 1)] - southTrib[Math.max(0, x - 1)]) / 2;
-              const dS = Math.abs(y - southTrib[x]) / (distScale * Math.hypot(1, gS)) / 0.76;
-              if (dS < distance) { distance = dS; rightBank = y > southTrib[x] ? 1 : -1; }
+            if (u >= 0.09 && u <= 0.56) {
+              const g = (swTrib[Math.min(width - 1, x + 1)] - swTrib[Math.max(0, x - 1)]) / 2;
+              const d = Math.abs(y - swTrib[x]) / (distScale * Math.hypot(1, g)) / 0.74;
+              if (d < distance) { distance = d; rightBank = y > swTrib[x] ? 1 : -1; inBranch = true; }
+            }
+            const npJoinY = midline[Math.round(0.68 * (width - 1))];
+            if (y >= npY - 2 && y <= npJoinY) {
+              const g = (northPeakTrib[Math.min(height - 1, y + 1)] - northPeakTrib[Math.max(0, y - 1)]) / 2;
+              const d = Math.abs(x - northPeakTrib[y]) / (distScale * Math.hypot(1, g)) / 0.72;
+              if (d < distance) { distance = d; rightBank = x > northPeakTrib[y] ? 1 : -1; inBranch = true; }
+            }
+            const spJoinY = midline[Math.round(0.82 * (width - 1))];
+            if (y >= spJoinY && y <= spY + 2) {
+              const g = (southPassTrib[Math.min(height - 1, y + 1)] - southPassTrib[Math.max(0, y - 1)]) / 2;
+              const d = Math.abs(x - southPassTrib[y]) / (distScale * Math.hypot(1, g)) / 0.72;
+              if (d < distance) { distance = d; rightBank = x > southPassTrib[y] ? 1 : -1; inBranch = true; }
             }
           }
           const shelf = noise(u * 11, rightBank * 4, model.seed);
@@ -141,20 +181,21 @@
             * Math.exp(-((transverse - barCenter) ** 2) / 0.105);
           const channel = (distance / channelWidth) ** 2;
           const bank = model.bank * Math.min(2.3, channel) + bars;
-          const hillExtent = clamp((distance - channelWidth * (multiRiver ? 1.8 : 1)) / (multiRiver ? 44 : 36), 0, 1);
+          const hillExtent = clamp((distance - channelWidth * (multiRiver ? 1.85 : 1)) / (multiRiver ? 48 : 36), 0, 1);
           let hills;
           if (multiRiver) {
-            // Multi-tile regional terrain: distinct mountain ranges, foothills, and broad flat valleys.
-            const region = noise(5.8 * u, 3.6 * v, model.seed + 11);
-            const massif = clamp((region - 0.24) / 0.56, 0, 1);
+            // Varied regional mountains: alpine northern peaks, rolling hills, plateaus, and wide valleys.
+            const region = noise(6.4 * u, 4.0 * v, model.seed + 11);
+            const massif = clamp((region - 0.22) / 0.54, 0, 1);
             const massifSmooth = massif * massif * (3 - 2 * massif);
-            const ranges = noise(13.5 * u, 8.5 * v, model.seed);
-            const peaks = noise(23 * u + 1.4 * ranges, 15 * v, model.seed + 1);
-            const micro = noise(42 * u, 28 * v, model.seed + 2);
-            const ridge = 1 - Math.abs(2 * noise(7.5 * u + ranges * 0.8, 5.2 * v + peaks * 0.6, model.seed + 3) - 1);
-            const valleyPlains = 0.08 + 0.92 * massifSmooth;
-            const slope = hillExtent ** 1.45;
-            hills = 1.55 * model.relief * valleyPlains * slope * (0.16 + 0.44 * ranges + 0.28 * peaks + 0.08 * micro + 0.24 * ridge ** 2);
+            const ranges = noise(15.0 * u, 9.5 * v, model.seed);
+            const peaks = noise(26 * u + 1.4 * ranges, 17 * v, model.seed + 1);
+            const micro = noise(46 * u, 30 * v, model.seed + 2);
+            const ridge = 1 - Math.abs(2 * noise(8.2 * u + ranges * 0.8, 5.8 * v + peaks * 0.6, model.seed + 3) - 1);
+            const alpineBoost = 1 + 0.38 * Math.max(0, 0.42 - v) + 0.22 * Math.max(0, v - 0.62);
+            const valleyPlains = 0.07 + 0.93 * massifSmooth;
+            const slope = hillExtent ** 1.4;
+            hills = 1.55 * model.relief * alpineBoost * valleyPlains * slope * (0.16 + 0.42 * ranges + 0.28 * peaks + 0.08 * micro + 0.26 * ridge ** 2);
           } else {
             const folds = noise(9 * u, 7 * v, model.seed);
             const ridges = noise(18 * u + 2 * folds, 13 * v, model.seed + 1);
@@ -165,8 +206,9 @@
             hills = 1.48 * model.relief * slope * (0.14 + 0.47 * folds + 0.42 * ridges + 0.15 * detail + ridgeWeight);
             if (name === "grandcanyon") hills += Math.sin(hills * 0.24) * 2.8;
           }
-          bed[i] = 4 + model.slope * (1 - u) + bank + hills;
-          const wet = x >= this.sourceX - 2;
+          const basinSlope = multiRiver ? 16 * Math.abs(v - midline[x] / (height - 1)) : 0;
+          bed[i] = 4 + model.slope * (1 - u) + basinSlope + bank + hills;
+          const wet = x >= this.sourceX - 2 || inBranch;
           const initialDepth = (model.depth ?? 0.85) + 0.11 * noise(u * 13, 7, model.seed);
           water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
           for (const inlet of this.inlets) {
@@ -190,11 +232,14 @@
       const { width, height, bed, water } = this;
       const specs = name === "valley"
         ? [
-          { u: 0.22, side: 1, offset: 42, rx: 24, ry: 15, depth: 5.0 },
-          { u: 0.42, side: -1, offset: 44, rx: 27, ry: 17, depth: 5.2 },
-          { u: 0.62, side: 1, offset: 40, rx: 25, ry: 16, depth: 5.0 },
-          { u: 0.78, side: -1, offset: 38, rx: 22, ry: 14, depth: 4.6 },
-          { u: 0.88, side: 1, offset: 34, rx: 18, ry: 12, depth: 4.2 }
+          { u: 0.16, yFrac: 0.26, rx: 22, ry: 15, depth: 5.2 },
+          { u: 0.26, yFrac: 0.70, rx: 28, ry: 18, depth: 5.6 },
+          { u: 0.38, yFrac: 0.20, rx: 24, ry: 15, depth: 5.2 },
+          { u: 0.48, yFrac: 0.64, rx: 30, ry: 19, depth: 5.8 },
+          { u: 0.60, yFrac: 0.28, rx: 27, ry: 17, depth: 5.6 },
+          { u: 0.70, yFrac: 0.78, rx: 25, ry: 16, depth: 5.2 },
+          { u: 0.80, yFrac: 0.24, rx: 24, ry: 15, depth: 5.0 },
+          { u: 0.89, yFrac: 0.68, rx: 26, ry: 17, depth: 5.4 }
         ]
         : name === "amazon"
           ? [
