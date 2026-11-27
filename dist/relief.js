@@ -399,7 +399,7 @@
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
       this.fullFrame = [frameWidth, frameWidth / aspect];
-      this.zoom = name === "valley" ? 1.08 : 2.35;
+      this.zoom = name === "valley" ? 1.62 : 2.35;
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];

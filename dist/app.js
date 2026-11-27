@@ -190,6 +190,7 @@
     setRotate(false);
     reliefCanvas.hidden = !reliefActive;
     map.land.hidden = reliefActive;
+    if (reliefActive) relief.fit();
     for (const button of cameraButtons) {
       button.setAttribute("aria-pressed", String((button.dataset.camera === "relief") === reliefActive));
     }
