@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5ed">
+  <meta name="description" content="An interactive terrain and river-flow physics sandbox.">
+  <title>River Lab — Watershed sandbox</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./ground.js"></script>
+  <script defer src="./engine.js"></script>
+  <script defer src="./map.js"></script>
+  <script defer src="./weather.js"></script>
+  <script defer src="./relief.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand"><span class="brand-mark"><i></i></span>River Lab</div>
+      <div class="topbar-right">
+        <span class="topbar-caption">1.73 × 1.01 km watershed</span>
+        <button id="help" class="button icon-button help-button" aria-label="Help and keyboard shortcuts" title="Help and keyboard shortcuts">?</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>Watershed sandbox</h1>
+        <p>Shape the terrain and watch the river find a new path.</p>
+      </div>
+      <div class="transport" aria-label="Map and simulation controls">
+        <button class="button" id="expand" aria-pressed="false">Expand map</button>
+        <button class="button" id="reset" title="Reset the current landscape"><span class="reset-icon" aria-hidden="true">↻</span>Reset</button>
+        <button class="button icon-button step-button" id="step" title="Pause and advance one simulation step" aria-label="Pause and advance one simulation step"><i class="icon step-icon" aria-hidden="true"></i></button>
+        <button class="button primary" id="play" aria-label="Pause simulation"><i class="icon pause-icon" aria-hidden="true"></i><span>Pause</span></button>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="map-card" aria-label="Watershed map and stream readings">
+        <div class="map-header">
+          <div class="preset-wrap">
+            <span class="landscape-icon" aria-hidden="true"><i></i></span>
+            <label class="visually-hidden" for="preset">Landscape</label>
+            <select id="preset">
+              <option value="valley">Meandering valley</option>
+              <option value="canyon">Steep canyon</option>
+              <option value="plain">Floodplain</option>
+            </select>
+          </div>
+          <div class="map-options">
+            <div class="segments" aria-label="Map layers">
+              <button data-view="terrain" aria-pressed="true">Terrain</button>
+              <button data-view="flow" aria-pressed="false">Flow</button>
+              <button data-view="depth" aria-pressed="false">Depth</button>
+            </div>
+            <div class="segments camera-control" aria-label="Terrain perspective">
+              <button data-camera="relief" aria-pressed="false" title="3D terrain relief">3D</button>
+              <button data-camera="flat" aria-pressed="true" title="Top-down map">2D</button>
+            </div>
+          </div>
+        </div>
+        <div class="map" id="map">
+          <canvas id="land" aria-hidden="true"></canvas>
+          <canvas id="relief" aria-hidden="true" hidden></canvas>
+          <canvas id="surface" tabindex="0" aria-label="Editable watershed map. Use the arrow keys to move the brush and Enter to apply it." aria-describedby="map-instructions"></canvas>
+          <canvas id="weather-fx" aria-hidden="true"></canvas>
+          <div id="map-navigation" class="map-navigation" aria-label="3D camera controls">
+            <button id="pan" aria-pressed="false" title="Drag to move around the map">Pan</button>
+            <button id="zoom-out" aria-label="Zoom out">−</button>
+            <button id="zoom-in" aria-label="Zoom in">+</button>
+            <button id="overview" title="Show the entire watershed">Fit</button>
+          </div>
+          <div class="map-overlay">
+            <span class="state" id="state"><i></i><span>Running</span></span>
+            <div class="north" aria-label="North is up">N<i></i></div>
+            <div id="inlet" class="map-marker"><i></i> Inlet</div>
+            <div id="outlet" class="map-marker outlet"><i></i> Outlet</div>
+            <div class="map-scale"><span>100 m</span><i></i></div>
+            <div class="map-legend" id="legend"><span>Elevation</span><i class="gradient"></i><span>Low to high</span></div>
+            <div class="probe" id="probe" hidden></div>
+          </div>
+        </div>
+        <div class="measurements">
+          <div><span>Inflow</span><strong id="stat-in">–</strong><small>m³/s</small></div>
+          <div><span>Outflow</span><strong id="stat-out">–</strong><small>m³/s</small></div>
+          <div><span>Peak speed</span><strong id="stat-speed">–</strong><small>m/s</small></div>
+          <div><span>Water volume</span><strong id="stat-volume">–</strong><small>m³</small></div>
+        </div>
+        <div class="map-footer">
+          <span id="map-instructions">Click and drag on the map to shape the terrain.</span>
+          <span id="time">00:00 sim time</span>
+        </div>
+      </section>
+
+      <aside class="sidebar" aria-label="Simulation controls">
+        <section class="panel">
+          <div class="panel-heading">
+            <h2>Terrain tools</h2>
+            <button class="button icon-button undo-button" id="undo" disabled aria-label="Undo terrain edit" title="Undo terrain edit (Ctrl+Z)">↶</button>
+          </div>
+          <div class="tool-grid" aria-label="Terrain brushes">
+            <button class="tool" data-tool="lower" aria-pressed="true" title="Dig a channel (1)"><i class="tool-icon lower-icon" aria-hidden="true"></i>Lower</button>
+            <button class="tool" data-tool="raise" aria-pressed="false" title="Build a ridge or dam (2)"><i class="tool-icon raise-icon" aria-hidden="true"></i>Raise</button>
+            <button class="tool" data-tool="smooth" aria-pressed="false" title="Blend nearby elevations (3)"><i class="tool-icon smooth-icon" aria-hidden="true"></i>Smooth</button>
+            <button class="tool" data-tool="inspect" aria-pressed="false" title="Probe water and terrain (4)"><i class="tool-icon inspect-icon" aria-hidden="true"></i>Inspect</button>
+          </div>
+          <div class="slider-group brush-sliders">
+            <div class="slider-label"><label for="radius">Brush radius</label><output for="radius" id="radius-value">28 m</output></div>
+            <input id="radius" type="range" min="8" max="80" step="4" value="28">
+            <div class="slider-label"><label for="strength">Brush strength</label><output for="strength" id="strength-value">3.0 m</output></div>
+            <input id="strength" type="range" min="0.5" max="10" step="0.5" value="3">
+          </div>
+        </section>
+        <section class="panel weather-panel">
+          <div class="panel-heading"><h2>Weather</h2><button class="button sound-toggle" id="sound" aria-pressed="false">Sound off</button></div>
+          <div class="segments weather-presets" aria-label="Rainfall presets">
+            <button data-rain="0">Clear</button><button data-rain="15">Rain</button><button data-rain="75">Storm</button>
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><label for="rain">Rainfall</label><output for="rain" id="rain-value">0 mm/h</output></div>
+            <input id="rain" type="range" min="0" max="180" step="5" value="0">
+          </div>
+        </section>
+        <section class="panel water-panel">
+          <div class="panel-heading"><h2>Water settings</h2></div>
+          <div class="slider-group">
+            <div class="slider-label"><label for="inflow">Inlet discharge</label><output for="inflow" id="inflow-value">32 m³/s</output></div>
+            <input id="inflow" type="range" min="0" max="110" value="32">
+            <div class="slider-label"><label for="roughness">Bed roughness</label><output for="roughness" id="roughness-value">0.035</output></div>
+            <input id="roughness" type="range" min="0.015" max="0.100" step="0.005" value="0.035">
+          </div>
+          <div class="speed-control">
+            <span>Time scale</span>
+            <div class="segments" aria-label="Time scale">
+              <button data-speed="1" aria-pressed="false">1×</button>
+              <button data-speed="4" aria-pressed="true">4×</button>
+              <button data-speed="12" aria-pressed="false">12×</button>
+            </div>
+          </div>
+        </section>
+        <div class="tip"><span class="tip-icon" aria-hidden="true">i</span><p>Try raising a ridge across the river, then digging a bypass to redirect the flow.</p></div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="help-dialog">
+    <div class="panel-heading"><h2>Using River Lab</h2><button id="close-help" class="button icon-button" aria-label="Close help">×</button></div>
+    <p>Drag with <b>Lower</b> to dig channels or <b>Raise</b> to build dams. Use <b>Smooth</b> to blend slopes and <b>Inspect</b> to read elevation, depth and water speed under the pointer.</p>
+    <p>Switch between <b>3D</b> relief and the <b>2D</b> map. <b>Flow</b> displays direction and speed, and <b>Depth</b> highlights deeper pools. The inlet adds water and the open outlet lets it drain.</p>
+    <p>In 3D, select <b>Pan</b> and drag to explore, or hold Shift while dragging. Use the wheel or zoom buttons to move closer. Choose <b>Storm</b> for lightning and enable <b>Sound</b> to hear rain and delayed thunder.</p>
+    <dl><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Select a terrain tool</dd><dt><kbd>Space</kbd></dt><dd>Pause or resume</dd><dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Undo terrain stroke</dd><dt><kbd>↑ ↓ ← →</kbd></dt><dd>Move the focused map brush</dd><dt><kbd>Enter</kbd></dt><dd>Apply the focused map brush</dd></dl>
+  </dialog>
+</body>
+</html>

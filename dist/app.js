@@ -1,0 +1,492 @@
+"use strict";
+
+(() => {
+  const { RiverEngine, clamp, mix } = RiverPhysics;
+  const byId = (id) => document.getElementById(id);
+  const controls = {};
+  for (const id of ["radius", "strength", "inflow", "rain", "roughness"]) controls[id] = byId(id);
+  const labels = {
+    radius: (n) => n + " m",
+    strength: (n) => n.toFixed(1) + " m",
+    inflow: (n) => n + " m³/s",
+    rain: (n) => n + " mm/h",
+    roughness: (n) => n.toFixed(3)
+  };
+  const tips = {
+    lower: "Click and drag on the map to dig a channel.",
+    raise: "Click and drag on the map to build a ridge.",
+    smooth: "Click and drag on the map to blend nearby slopes.",
+    inspect: "Move over the map to read elevation, depth and speed."
+  };
+  const legendLabels = {
+    terrain: ["Elevation", "Low to high"],
+    flow: ["Speed", "0–4+ m/s"],
+    depth: ["Depth", "0–4+ m"]
+  };
+
+  const surface = byId("surface");
+  const viewport = byId("map");
+  const reliefCanvas = byId("relief");
+  const model = new RiverEngine();
+  const map = new WatershedMap(byId("land"), surface, model);
+  const preset = byId("preset");
+  const help = byId("help-dialog");
+  const play = byId("play");
+  const state = byId("state");
+  const undo = byId("undo");
+  const probe = byId("probe");
+  const time = byId("time");
+  const stats = [byId("stat-in"), byId("stat-out"), byId("stat-speed"), byId("stat-volume")];
+  const instructions = byId("map-instructions");
+  const formats = {
+    one: new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+    whole: new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+  };
+
+  const weather = new WatershedWeather(byId("weather-fx"));
+  const weatherButtons = [...document.querySelectorAll("[data-rain]")];
+  const history = [];
+  const toolButtons = [...document.querySelectorAll("[data-tool]")];
+  const layerButtons = [...document.querySelectorAll("[data-view]")];
+  const cameraButtons = [...document.querySelectorAll("[data-camera]")];
+  const speedButtons = [...document.querySelectorAll("[data-speed]")];
+  let running = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let timeScale = 4;
+  let tool = "lower";
+  let pointer = null;
+  let stroke = null;
+  let dirty = true;
+  let dirtyLand = null;
+  let lag = 0;
+  let previousFrame = performance.now();
+  let lastReadout = -Infinity;
+  let relief = null;
+  let reliefActive = false;
+  let terrainChanged = true;
+  let flatLandStale = true;
+  let panMode = false;
+  let drag = null;
+
+  function updateInput(id) {
+    const element = controls[id];
+    const value = Number(element.value);
+    const percent = 100 * (value - Number(element.min)) / (Number(element.max) - Number(element.min));
+    element.style.setProperty("--fill", percent + "%");
+    byId(id + "-value").textContent = labels[id](value);
+    if (id in model) model[id] = value;
+    if (id === "rain") {
+      for (const button of weatherButtons) button.setAttribute("aria-pressed", String(Number(button.dataset.rain) === value));
+      weather.soundLevel(value, running && !document.hidden);
+    }
+    dirty = true;
+  }
+
+  function updateStats() {
+    stats[0].textContent = formats.one.format(model.inflow);
+    stats[1].textContent = formats.one.format(model.outflow);
+    stats[2].textContent = formats.one.format(model.peak);
+    stats[3].textContent = formats.whole.format(model.volume());
+    const minutes = Math.floor(model.time / 60);
+    const seconds = Math.floor(model.time % 60);
+    time.textContent = String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0") + " sim time";
+  }
+
+  function updateProbe() {
+    probe.hidden = tool !== "inspect" || !pointer;
+    if (probe.hidden) return;
+    const index = Math.round(pointer.y) * model.width + Math.round(pointer.x);
+    const [u, v] = mapLocation(pointer.x, pointer.y);
+    const x = 100 * u;
+    const y = 100 * v;
+    probe.style.left = clamp(x, 1, 99) + "%";
+    probe.style.top = clamp(y, 3, 98) + "%";
+    probe.style.transform = "translate(" + (x > 52 ? "calc(-100% - 12px)" : "12px") + ","
+      + (y > 50 ? "calc(-100% - 12px)" : "12px") + ")";
+    const speed = model.water[index] > 0.01 ? Math.hypot(model.speedX[index], model.speedY[index]) : 0;
+    const readings = [formats.one.format(model.bed[index]) + " m elevation",
+      model.water[index].toFixed(2) + " m depth", formats.one.format(speed) + " m/s speed"];
+    probe.replaceChildren(...readings.map((text) => {
+      const line = document.createElement("div");
+      line.textContent = text;
+      return line;
+    }));
+  }
+
+  function setPlaying(next) {
+    running = next;
+    weather.soundLevel(model.rain, running && !document.hidden);
+    lag = 0;
+    play.querySelector("span").textContent = running ? "Pause" : "Run";
+    play.querySelector("i").className = running ? "icon pause-icon" : "icon play-icon";
+    play.setAttribute("aria-label", running ? "Pause simulation" : "Run simulation");
+    state.classList.toggle("paused", !running);
+    state.querySelector("span").textContent = running ? "Running" : "Paused";
+    updateStats();
+  }
+
+  function chooseTool(next) {
+    tool = next;
+    setPan(false);
+    for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+    instructions.textContent = tips[tool];
+    controls.radius.disabled = tool === "inspect";
+    controls.strength.disabled = tool === "inspect";
+    dirty = true;
+  }
+
+  function mapLocation(x, y) {
+    return reliefActive ? relief.camera.project(x, y) : [(x + 0.5) / model.width, (y + 0.5) / model.height];
+  }
+
+  function placeMarker(id, x, y) {
+    const [u, v] = mapLocation(x, y);
+    const marker = byId(id);
+    marker.style.left = u * 100 + "%";
+    marker.style.top = v * 100 + "%";
+  }
+
+  function placeMapLabels() {
+    placeMarker("inlet", model.sourceX, model.sourceY);
+    placeMarker("outlet", model.width - 4, model.outletY);
+    const mapWidth = reliefActive ? 2 * relief.camera.frame[0] / relief.camera.right[0] : model.width * model.cell;
+    viewport.querySelector(".map-scale").style.width = (10000 / mapWidth) + "%";
+  }
+
+  function chooseCamera(useRelief) {
+    reliefActive = Boolean(relief && useRelief);
+    viewport.classList.toggle("relief-view", reliefActive);
+    byId("map-navigation").hidden = !reliefActive;
+    setPan(false);
+    reliefCanvas.hidden = !reliefActive;
+    map.land.hidden = reliefActive;
+    for (const button of cameraButtons) {
+      button.setAttribute("aria-pressed", String((button.dataset.camera === "relief") === reliefActive));
+    }
+    pointer = null;
+    stroke = null;
+    dirty = true;
+    placeMapLabels();
+  }
+
+  function initRelief() {
+    const button = cameraButtons.find((control) => control.dataset.camera === "relief");
+    try {
+      relief = new RiverRelief.ReliefMap(reliefCanvas, model);
+      button.disabled = false;
+      button.title = "3D terrain relief";
+    } catch {
+      button.disabled = true;
+      button.title = "3D terrain requires WebGL 2";
+    }
+  }
+
+  function reset() {
+    model.reset(preset.value);
+    weather.reset();
+    map.tracers.length = 0;
+    history.length = 0;
+    undo.disabled = true;
+    stroke = null;
+    lag = 0;
+    for (const id of ["inflow", "rain", "roughness"]) controls[id].value = model[id];
+    for (const id of Object.keys(controls)) updateInput(id);
+    relief?.fit();
+    placeMapLabels();
+    terrainChanged = true;
+    flatLandStale = true;
+    dirtyLand = null;
+    updateStats();
+  }
+
+  function pointAt(event) {
+    const box = surface.getBoundingClientRect();
+    const u = (event.clientX - box.left) / box.width;
+    const v = (event.clientY - box.top) / box.height;
+    if (reliefActive) return relief.camera.pick(u, v);
+    return {
+      x: clamp(u * model.width - 0.5, 0, model.width - 1),
+      y: clamp(v * model.height - 0.5, 0, model.height - 1)
+    };
+  }
+
+  function beginEdit() {
+    history.push(model.bed.slice());
+    if (history.length > 24) history.shift();
+    undo.disabled = false;
+  }
+
+  function undoEdit() {
+    if (!history.length) return;
+    stroke = null;
+    model.bed.set(history.pop());
+    model.readFlow();
+    undo.disabled = !history.length;
+    terrainChanged = true;
+    flatLandStale = true;
+    dirtyLand = null;
+    dirty = true;
+  }
+
+  function paint(point) {
+    const radius = Number(controls.radius.value) / model.cell;
+    model.edit(point.x, point.y, radius, Number(controls.strength.value), tool);
+    terrainChanged = true;
+    if (reliefActive) {
+      flatLandStale = true;
+      return;
+    }
+    const padding = radius + 2;
+    const region = [
+      Math.max(0, Math.floor((point.x - padding) * map.scale)),
+      Math.max(0, Math.floor((point.y - padding) * map.scale)),
+      Math.min(map.land.width, Math.ceil((point.x + padding) * map.scale)),
+      Math.min(map.land.height, Math.ceil((point.y + padding) * map.scale))
+    ];
+    if (dirtyLand) {
+      dirtyLand[0] = Math.min(dirtyLand[0], region[0]);
+      dirtyLand[1] = Math.min(dirtyLand[1], region[1]);
+      dirtyLand[2] = Math.max(dirtyLand[2], region[2]);
+      dirtyLand[3] = Math.max(dirtyLand[3], region[3]);
+    } else {
+      dirtyLand = region;
+    }
+  }
+
+  surface.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary || event.button !== 0) return;
+    if (reliefActive && (panMode || event.shiftKey)) {
+      drag = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      surface.setPointerCapture(event.pointerId);
+      pointer = null;
+      dirty = true;
+      return;
+    }
+    pointer = pointAt(event);
+    dirty = true;
+    if (!pointer || tool === "inspect") return;
+    surface.setPointerCapture(event.pointerId);
+    beginEdit();
+    stroke = { point: pointer, id: event.pointerId };
+    paint(pointer);
+  });
+  surface.addEventListener("pointermove", (event) => {
+    if (!event.isPrimary) return;
+    if (drag && drag.id === event.pointerId) {
+      relief.camera.pan((drag.x - event.clientX) / surface.clientWidth, (event.clientY - drag.y) / surface.clientHeight);
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      placeMapLabels();
+      dirty = true;
+      return;
+    }
+    pointer = panMode ? null : pointAt(event);
+    dirty = true;
+    if (!stroke || stroke.id !== event.pointerId) return;
+    const start = stroke.point;
+    if (!pointer || !start) {
+      stroke.point = pointer;
+      if (pointer) paint(pointer);
+      return;
+    }
+    const distance = Math.hypot(pointer.x - start.x, pointer.y - start.y);
+    const spacing = Math.max(0.8, Number(controls.radius.value) / model.cell * 0.50);
+    for (let offset = spacing; offset <= distance; offset += spacing) {
+      const fraction = offset / distance;
+      stroke.point = { x: mix(start.x, pointer.x, fraction), y: mix(start.y, pointer.y, fraction) };
+      paint(stroke.point);
+    }
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    surface.addEventListener(type, (event) => {
+      if (event.pointerId === drag?.id) drag = null;
+      if (event.pointerId === stroke?.id) stroke = null;
+      const box = surface.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom;
+      if (event.pointerType === "touch" || !inside || type === "pointercancel") pointer = null;
+      dirty = true;
+    });
+  }
+  surface.addEventListener("pointerleave", () => {
+    if (!stroke) pointer = null;
+    dirty = true;
+  });
+  surface.addEventListener("blur", () => {
+    pointer = null;
+    dirty = true;
+  });
+  surface.addEventListener("keydown", (event) => {
+    const dx = Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
+    const dy = Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
+    if (!dx && !dy && event.key !== "Enter") return;
+    event.preventDefault();
+    pointer ??= { x: model.sourceX, y: model.sourceY };
+    pointer = {
+      x: clamp(pointer.x + dx * 2, 0, model.width - 1),
+      y: clamp(pointer.y + dy * 2, 0, model.height - 1)
+    };
+    if (event.key === "Enter" && tool !== "inspect" && !event.repeat) {
+      beginEdit();
+      paint(pointer);
+    }
+    dirty = true;
+  });
+
+  function setPan(active) {
+    panMode = active;
+    drag = null;
+    pointer = null;
+    stroke = null;
+    byId("pan").setAttribute("aria-pressed", String(active));
+    viewport.classList.toggle("panning", active);
+    instructions.textContent = active ? "Drag to explore the watershed." : tips[tool];
+    dirty = true;
+  }
+
+  function zoom(value, x, y) {
+    if (!reliefActive) return;
+    relief.camera.zoomAt(value, x, y);
+    pointer = null;
+    placeMapLabels();
+    dirty = true;
+  }
+
+  byId("pan").addEventListener("click", () => setPan(!panMode));
+  byId("zoom-in").addEventListener("click", () => zoom(relief.camera.zoom * 1.32));
+  byId("zoom-out").addEventListener("click", () => zoom(relief.camera.zoom / 1.32));
+  byId("overview").addEventListener("click", () => zoom(1));
+  surface.addEventListener("wheel", event => {
+    if (!reliefActive || event.ctrlKey) return;
+    event.preventDefault();
+    const box = surface.getBoundingClientRect();
+    zoom(relief.camera.zoom * Math.exp(-clamp(event.deltaY, -160, 160) * 0.002),
+      (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+  }, { passive: false });
+  byId("expand").addEventListener("click", () => {
+    const wide = document.body.classList.toggle("expanded");
+    byId("expand").setAttribute("aria-pressed", String(wide));
+    byId("expand").textContent = wide ? "Compact map" : "Expand map";
+  });
+  for (const button of weatherButtons) button.addEventListener("click", () => {
+    controls.rain.value = button.dataset.rain;
+    updateInput("rain");
+  });
+  byId("sound").addEventListener("click", async () => {
+    const button = byId("sound");
+    button.disabled = true;
+    try {
+      const enabled = await weather.toggleSound();
+      button.setAttribute("aria-pressed", String(enabled));
+      button.textContent = enabled ? "Sound on" : "Sound off";
+      weather.soundLevel(model.rain, running && !document.hidden);
+    } catch {
+      button.textContent = "Retry sound";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.addEventListener("visibilitychange", () => weather.soundLevel(model.rain, running && !document.hidden));
+  globalThis.riverGround?.addEventListener("load", () => { flatLandStale = true; dirty = true; });
+  for (const id of Object.keys(controls)) controls[id].addEventListener("input", () => updateInput(id));
+  for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.tool));
+  for (const button of cameraButtons) button.addEventListener("click", () => chooseCamera(button.dataset.camera === "relief"));
+  reliefCanvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    relief = null;
+    chooseCamera(false);
+    cameraButtons.find((button) => button.dataset.camera === "relief").disabled = true;
+  });
+  reliefCanvas.addEventListener("webglcontextrestored", initRelief);
+  for (const button of layerButtons) button.addEventListener("click", () => {
+    const view = button.dataset.view;
+    for (const layer of layerButtons) layer.setAttribute("aria-pressed", String(layer === button));
+    map.view = view;
+    const [label, scale] = legendLabels[view];
+    const legend = byId("legend");
+    legend.children[0].textContent = label;
+    legend.children[1].className = "gradient " + view;
+    legend.children[2].textContent = scale;
+    dirty = true;
+  });
+  for (const button of speedButtons) button.addEventListener("click", () => {
+    timeScale = Number(button.dataset.speed);
+    for (const speed of speedButtons) speed.setAttribute("aria-pressed", String(speed === button));
+  });
+  preset.addEventListener("change", reset);
+  byId("reset").addEventListener("click", reset);
+  undo.addEventListener("click", undoEdit);
+  play.addEventListener("click", () => setPlaying(!running));
+  byId("step").addEventListener("click", () => {
+    setPlaying(false);
+    model.advance();
+    terrainChanged = true;
+    updateStats();
+    dirty = true;
+  });
+  byId("help").addEventListener("click", () => help.showModal());
+  byId("close-help").addEventListener("click", () => help.close());
+  document.addEventListener("keydown", (event) => {
+    if (help.open || event.repeat || event.target.matches("input, select, textarea, [contenteditable]")) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      undoEdit();
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.code === "Space" && !event.target.closest("button")) {
+        event.preventDefault();
+        setPlaying(!running);
+      }
+      const index = Number(event.key) - 1;
+      if (toolButtons[index]) chooseTool(toolButtons[index].dataset.tool);
+    }
+  });
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const elapsed = Math.min(0.08, (now - previousFrame) / 1000);
+    previousFrame = now;
+    let simulated = 0;
+    if (running) {
+      lag = Math.min(0.4, lag + elapsed * timeScale);
+      for (let step = 0; step < 12; step++) {
+        const dt = model.stableStep();
+        if (lag < dt) break;
+        model.advance(dt);
+        lag -= dt;
+        simulated += dt;
+      }
+    }
+    if (dirty || (running && model.rain > 0)) weather.draw(running ? elapsed : 0, model, mapLocation);
+    if (dirty || terrainChanged || simulated > 0) {
+      const radius = Number(controls.radius.value) / model.cell;
+      if (reliefActive) {
+        relief.draw(map.view, pointer, tool === "inspect" ? 0.85 : radius, terrainChanged || simulated > 0);
+        if (terrainChanged || simulated > 0) placeMapLabels();
+        map.overlay.clearRect(0, 0, surface.width, surface.height);
+        if (map.view === "flow") map.drawArrows(relief.camera);
+      } else {
+        if (flatLandStale) map.drawLand();
+        else if (dirtyLand) map.drawLand(dirtyLand);
+        flatLandStale = false;
+        map.drawWater(simulated);
+        if (pointer) map.drawBrush(pointer, radius, tool);
+      }
+      if (dirty || now - lastReadout > 140) {
+        updateProbe();
+        updateStats();
+        lastReadout = now;
+      }
+      // The next switch to 3D uploads all edits and water changes made in 2D.
+      if (!reliefActive && relief && (terrainChanged || simulated > 0)) relief.uploaded = false;
+      dirtyLand = null;
+      terrainChanged = false;
+      dirty = false;
+    }
+  }
+
+  chooseTool(tool);
+  initRelief();
+  reset();
+  chooseCamera(Boolean(relief));
+  setPlaying(running);
+  new ResizeObserver(() => { dirty = true; }).observe(viewport);
+  requestAnimationFrame(frame);
+})();
