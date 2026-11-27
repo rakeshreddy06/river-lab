@@ -64,7 +64,7 @@
       vec2 xy = (aTree.xy - (uSize - 1.0) * 0.5) * 4.0 + rotation * aCell.xy * aTree.z;
       vec3 world = vec3(xy, base.r * uRelief + aCell.z * aTree.z);
       gl_Position = projectWorld(world);
-      if (base.g > 0.08 || base.r > 135.0) {
+      if (base.g > 0.08 || base.r > 175.0) {
         gl_Position = vec4(3,3,3,1);
       }
       vWorld = world;
@@ -234,7 +234,7 @@
       vec3 redRock = mix(vec3(0.56, 0.24, 0.14), vec3(0.79, 0.44, 0.24), strataBand) * (0.76 + 0.38 * cracks);
       stone = mix(stone, redRock, grandTone * 0.88);
       vec3 dry = mix(grassland, stone, clamp(rockiness * 0.85 + altitude * 0.27 + grandTone * 0.38, 0.0, 1.0));
-      float peakSnow = float(uPreset < 0.5) * smoothstep(132.0, 192.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.42, 0.80, grade));
+      float peakSnow = float(uPreset < 0.5) * smoothstep(178.0, 245.0, height + (mottling - 0.5) * 26.0) * (1.0 - smoothstep(0.45, 0.82, grade));
       float springSnow = float(uSeason < 0.5) * smoothstep(118.0, 172.0, height + (mottling - 0.5) * 24.0) * (1.0 - smoothstep(0.40, 0.78, grade));
       float winterSnow = float(uSeason > 2.5) * smoothstep(16.0, 68.0, height + (mottling - 0.5) * 22.0) * (1.0 - smoothstep(0.46, 0.84, grade));
       float snow = max(max(peakSnow, max(springSnow, winterSnow)), himalayaTone * smoothstep(92.0, 148.0, height + (mottling - 0.5) * 28.0) * (1.0 - smoothstep(0.38, 0.76, grade)));
@@ -412,8 +412,8 @@
       const avgZ = (sumZ / Math.max(1, Math.ceil(bed.length / 16))) * this.exaggeration;
       this.target = [0, 0, avgZ * 0.65];
       const worldHalf = Math.max(width, height) * 2;
-      this.maxDist = worldHalf * 2.6;
-      this.zoom = name === "valley" ? 2.6 : 2.55;
+      this.maxDist = worldHalf * 1.65;
+      this.zoom = 1.95;
       this.distance = this.maxDist / this.zoom;
       this.updateBasis();
     }
