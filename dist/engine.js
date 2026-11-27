@@ -428,9 +428,29 @@
       return sum * this.cell ** 2;
     }
 
-    floodWave(peak = 2.4, radius = 16) {
+    floodWave(mode = "wave") {
       const { width, height, water, east } = this;
-      const pulse = peak * (this.cell >= 50 ? 2.6 : 1);
+      const macro = this.cell >= 50;
+      if (mode === "tsunami") {
+        const span = Math.max(18, Math.round(width * 0.13));
+        const peak = macro ? 34 : 15;
+        for (let y = 1; y < height - 1; y++) {
+          for (let x = 1; x < span; x++) {
+            const t = x / span;
+            const crest = Math.sin(Math.PI * t) ** 1.4;
+            const i = y * width + x;
+            const added = peak * crest;
+            water[i] += added;
+            if (x < width - 1) east[i] += added * 7.5;
+          }
+        }
+        this.readFlow();
+        return;
+      }
+      const isBig = mode === "big";
+      const radius = isBig ? 28 : 16;
+      const peak = (isBig ? 6.2 : 2.4) * (macro ? 2.8 : 1);
+      const push = isBig ? 4.8 : 3.2;
       const inlets = this.inlets?.length ? this.inlets : [{ x: this.sourceX, y: this.sourceY }];
       for (const inlet of inlets) {
         const cx = clamp(inlet.x + 4, 4, width - 5);
@@ -440,9 +460,9 @@
             const d = Math.hypot(x - cx, y - cy) / radius;
             if (d >= 1) continue;
             const i = y * width + x;
-            const added = pulse * (1 - d ** 2) ** 2;
+            const added = peak * (1 - d ** 2) ** 2;
             water[i] += added;
-            if (x < width - 1) east[i] += added * 3.2;
+            if (x < width - 1) east[i] += added * push;
           }
         }
       }

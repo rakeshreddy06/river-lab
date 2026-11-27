@@ -476,8 +476,8 @@
     btn.setAttribute("aria-pressed", String(model.erosion));
     btn.textContent = model.erosion ? "Erosion on" : "Erosion off";
   });
-  byId("surge").addEventListener("click", () => {
-    model.floodWave();
+  for (const button of document.querySelectorAll("[data-surge]")) button.addEventListener("click", () => {
+    model.floodWave(button.dataset.surge);
     terrainChanged = true;
     updateStats();
     dirty = true;

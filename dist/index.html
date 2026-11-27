@@ -137,7 +137,10 @@
           </div>
         </section>
         <section class="panel water-panel">
-          <div class="panel-heading"><h2>Water settings</h2><button class="button sound-toggle" id="surge" title="Release a headwater flood wave">Flood wave</button></div>
+          <div class="panel-heading"><h2>Water settings</h2></div>
+          <div class="segments weather-presets" aria-label="Flood wave triggers">
+            <button data-surge="wave" title="Release a headwater flood wave">Flood wave</button><button data-surge="big" title="Release a bigger multi-inlet flood wave">Bigger wave</button><button data-surge="tsunami" title="Unleash a full-width tsunami wave">Tsunami</button>
+          </div>
           <div class="slider-group">
             <div class="slider-label"><label for="inflow">Inlet discharge</label><output for="inflow" id="inflow-value">32 m³/s</output></div>
             <input id="inflow" type="range" min="0" max="300" step="5" value="32">
