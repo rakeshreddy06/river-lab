@@ -116,13 +116,13 @@
           </div>
         </section>
         <section class="panel weather-panel">
-          <div class="panel-heading"><h2>Weather</h2><button class="button sound-toggle" id="sound" aria-pressed="false">Sound off</button></div>
+          <div class="panel-heading"><h2>Weather</h2><button class="button sound-toggle" id="sound" aria-pressed="true">Sound on</button></div>
           <div class="segments weather-presets" aria-label="Rainfall presets">
-            <button data-rain="0">Clear</button><button data-rain="15">Rain</button><button data-rain="75">Storm</button>
+            <button data-rain="0">Clear</button><button data-rain="15">Rain</button><button data-rain="75" aria-pressed="true">Storm</button>
           </div>
           <div class="slider-group">
-            <div class="slider-label"><label for="rain">Rainfall</label><output for="rain" id="rain-value">0 mm/h</output></div>
-            <input id="rain" type="range" min="0" max="180" step="5" value="0">
+            <div class="slider-label"><label for="rain">Rainfall</label><output for="rain" id="rain-value">75 mm/h</output></div>
+            <input id="rain" type="range" min="0" max="180" step="5" value="75">
           </div>
         </section>
         <section class="panel water-panel">

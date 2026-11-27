@@ -10,7 +10,7 @@ class WatershedWeather {
     }));
     this.audio = null;
     this.rumbling = new Set();
-    this.enabled = false;
+    this.enabled = true;
     this.reset();
   }
 
@@ -22,7 +22,7 @@ class WatershedWeather {
     this.stopThunder();
   }
 
-  async toggleSound() {
+  ensureAudio() {
     if (!this.audio) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) return false;
@@ -43,9 +43,23 @@ class WatershedWeather {
       this.rainSource.connect(this.filter).connect(this.rainGain).connect(this.audio.destination);
       this.rainSource.start();
     }
-    if (!this.enabled) await this.audio.resume();
-    this.enabled = !this.enabled;
-    if (!this.enabled) this.stopThunder();
+    return true;
+  }
+
+  async startSound() {
+    if (!this.enabled || !this.ensureAudio()) return false;
+    if (this.audio.state !== "running") await this.audio.resume();
+    return this.audio.state === "running";
+  }
+
+  async toggleSound() {
+    if (!this.enabled) {
+      this.enabled = true;
+      await this.startSound();
+    } else {
+      this.enabled = false;
+      this.stopThunder();
+    }
     return this.enabled;
   }
 
@@ -70,7 +84,7 @@ class WatershedWeather {
       points.push([points[i - 1][0] + (Math.random() - 0.5) * 0.029, endY * i / 13]);
     }
     this.bolt = { points, when: this.clock };
-    if (!this.enabled || !this.audio) return;
+    if (!this.enabled || !this.audio || this.audio.state !== "running") return;
     const ctx = this.audio;
     const start = ctx.currentTime + 0.7 + endY * 3;
     const source = ctx.createBufferSource();

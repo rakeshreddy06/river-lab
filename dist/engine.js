@@ -57,7 +57,7 @@
       this.outletY = (height - 1) * channelCenter(1, name);
       this.name = name;
       this.inflow = model.discharge;
-      this.rain = 0;
+      this.rain = 75;
       this.roughness = 0.035;
       this.time = 0;
       this.outflow = 0;

@@ -487,6 +487,23 @@
   reset();
   chooseCamera(Boolean(relief));
   setPlaying(running);
+  const unlockSound = async () => {
+    if (!weather.enabled) {
+      document.removeEventListener("pointerdown", unlockSound, true);
+      document.removeEventListener("keydown", unlockSound, true);
+      return;
+    }
+    try {
+      if (await weather.startSound()) {
+        weather.soundLevel(model.rain, running && !document.hidden);
+        document.removeEventListener("pointerdown", unlockSound, true);
+        document.removeEventListener("keydown", unlockSound, true);
+      }
+    } catch {}
+  };
+  unlockSound();
+  document.addEventListener("pointerdown", unlockSound, true);
+  document.addEventListener("keydown", unlockSound, true);
   new ResizeObserver(() => { dirty = true; }).observe(viewport);
   requestAnimationFrame(frame);
 })();
