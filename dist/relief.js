@@ -410,7 +410,7 @@
       this.target = [0, 0, avgZ * 0.65];
       const worldHalf = Math.max(width, height) * 2;
       this.maxDist = worldHalf * 2.6;
-      this.zoom = name === "valley" ? 3.5 : 2.55;
+      this.zoom = name === "valley" ? 2.4 : 2.55;
       this.distance = this.maxDist / this.zoom;
       this.updateBasis();
     }

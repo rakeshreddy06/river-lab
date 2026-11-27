@@ -33,63 +33,45 @@
     return 0.45 + 0.10 * x + 0.125 * bend + 0.036 * riffle;
   }
 
-  function carveLakes(engine, midline, seed) {
+  // Lakes sit on the river corridors (like real mountain valley lakes), so the river
+  // feeds each lake and drains out over its downstream sill instead of spilling away.
+  function carveLakes(engine, sites, seed) {
     const { width, height, bed, water } = engine;
-    const specs = [
-      { u: 0.16, yFrac: 0.26, rx: 22, ry: 15, depth: 5.2 },
-      { u: 0.26, yFrac: 0.70, rx: 28, ry: 18, depth: 5.6 },
-      { u: 0.38, yFrac: 0.20, rx: 24, ry: 15, depth: 5.2 },
-      { u: 0.48, yFrac: 0.64, rx: 30, ry: 19, depth: 5.8 },
-      { u: 0.60, yFrac: 0.28, rx: 27, ry: 17, depth: 5.6 },
-      { u: 0.70, yFrac: 0.78, rx: 25, ry: 16, depth: 5.2 },
-      { u: 0.80, yFrac: 0.24, rx: 24, ry: 15, depth: 5.0 },
-      { u: 0.89, yFrac: 0.68, rx: 26, ry: 17, depth: 5.4 }
-    ];
+    const within = (x, y) => x >= 2 && x < width - 2 && y >= 2 && y < height - 2;
 
-    for (let idx = 0; idx < specs.length; idx++) {
-      const spec = specs[idx];
-      const cx = Math.round(spec.u * (width - 1));
-      const baseY = spec.yFrac != null ? spec.yFrac * (height - 1) : midline[cx] + spec.side * spec.offset;
-      const cy = clamp(Math.round(baseY), spec.ry + 6, height - spec.ry - 7);
-      let floor = Infinity;
-      for (let y = cy - spec.ry; y <= cy + spec.ry; y++) {
-        for (let x = cx - spec.rx; x <= cx + spec.rx; x++) {
-          const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry);
-          if (dist < 0.72) floor = Math.min(floor, bed[y * width + x]);
+    for (let idx = 0; idx < sites.length; idx++) {
+      const site = sites[idx];
+      const cx = clamp(Math.round(site.x), site.rx + 4, width - site.rx - 5);
+      const cy = clamp(Math.round(site.y), site.ry + 4, height - site.ry - 5);
+      const shape = (x, y) => {
+        const wobble = 0.86 + 0.28 * noise(x * 0.12, y * 0.12, seed + idx * 17);
+        return Math.hypot((x - cx) / site.rx, (y - cy) / site.ry) / wobble;
+      };
+
+      // The lowest point on the shoreline is the outlet sill (where the river leaves).
+      let sill = Infinity;
+      for (let y = cy - site.ry - 6; y <= cy + site.ry + 6; y++) {
+        for (let x = cx - site.rx - 6; x <= cx + site.rx + 6; x++) {
+          if (!within(x, y)) continue;
+          const d = shape(x, y);
+          if (d >= 1.0 && d <= 1.18) sill = Math.min(sill, bed[y * width + x]);
         }
       }
-      const basinLevel = floor - spec.depth * 0.45;
-      for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
-        for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
-          if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
-          const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
-          const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
-          if (dist >= 1) continue;
+      if (!Number.isFinite(sill)) continue;
+      const surface = sill + 0.35;
+
+      for (let y = cy - site.ry - 6; y <= cy + site.ry + 6; y++) {
+        for (let x = cx - site.rx - 6; x <= cx + site.rx + 6; x++) {
+          if (!within(x, y)) continue;
+          const d = shape(x, y);
+          if (d >= 1) continue;
           const i = y * width + x;
-          const bowl = (1 - dist * dist) ** 1.6;
-          const target = basinLevel - spec.depth * 0.55 * bowl;
-          bed[i] = mix(bed[i], Math.min(bed[i], target), bowl);
-        }
-      }
-      let rim = Infinity;
-      for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
-        for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
-          if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
-          const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
-          const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
-          if (dist >= 0.9 && dist <= 1.08) rim = Math.min(rim, bed[y * width + x]);
-        }
-      }
-      const surface = rim - 0.15;
-      for (let y = cy - spec.ry - 4; y <= cy + spec.ry + 4; y++) {
-        for (let x = cx - spec.rx - 4; x <= cx + spec.rx + 4; x++) {
-          if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) continue;
-          const wobble = 0.88 + 0.24 * noise(x * 0.14, y * 0.14, seed + idx * 17);
-          const dist = Math.hypot((x - cx) / spec.rx, (y - cy) / spec.ry) / wobble;
-          if (dist < 1) {
-            const i = y * width + x;
-            water[i] = Math.max(water[i], surface - bed[i]);
-          }
+          const bowl = (1 - d * d) ** 1.3;
+          const target = sill - site.depth * bowl;
+          const blend = clamp((1 - d) / 0.4, 0, 1);
+          const eased = blend * blend * (3 - 2 * blend);
+          bed[i] = Math.min(bed[i], mix(bed[i], target, eased));
+          water[i] = Math.max(water[i], surface - bed[i]);
         }
       }
     }
@@ -260,7 +242,20 @@
         }
       }
     }
-    if (model.lakes) carveLakes(engine, midline, model.seed);
+    if (model.lakes) {
+      const col = (u) => Math.round(u * (width - 1));
+      const row = (v) => Math.round(v * (height - 1));
+      const lakeSites = [
+        { x: col(0.24), y: midline[col(0.24)], rx: 24, ry: 15, depth: 5.0 },
+        { x: col(0.52), y: midline[col(0.52)], rx: 30, ry: 18, depth: 6.0 },
+        { x: col(0.91), y: midline[col(0.91)], rx: 24, ry: 15, depth: 5.0 },
+        { x: col(0.22), y: nwTrib[col(0.22)], rx: 18, ry: 12, depth: 4.5 },
+        { x: col(0.30), y: swTrib[col(0.30)], rx: 20, ry: 13, depth: 4.5 },
+        { x: northPeakTrib[row(0.30)], y: row(0.30), rx: 14, ry: 18, depth: 4.5 },
+        { x: southPassTrib[row(0.80)], y: row(0.80), rx: 14, ry: 16, depth: 4.5 }
+      ];
+      carveLakes(engine, lakeSites, model.seed);
+    }
   }
 
   globalThis.RiverTerrain = { landscapes, buildWatershed, clamp, mix, grain, noise };

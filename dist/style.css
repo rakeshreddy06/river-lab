@@ -79,7 +79,7 @@ h1 { margin: 0; font: 500 clamp(2.25rem, 4.1vw, 3.55rem)/1.02 Georgia, serif; le
 .state.paused i { background: #efd38d; }
 .north { position: absolute; top: 13px; right: 13px; width: 30px; height: 43px; display: grid; justify-items: center; padding: 4px 0; }
 .north i { width: 12px; height: 17px; background: #eef5e4; clip-path: polygon(50% 0,100% 100%,50% 76%,0 100%); }
-.map-marker { position: absolute; display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 5px; background: #132d25e8; color: #eefbec; transform: translate(-3px,-50%); }
+.map-marker { z-index: 2; position: absolute; display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 5px; background: #132d25e8; color: #eefbec; transform: translate(-3px,-50%); }
 .map-marker i { background: #8de9e1; box-shadow: 0 0 0 2px #83e1dd4d; }
 .outlet { transform: translate(calc(-100% + 3px),-50%); flex-direction: row-reverse; }
 .map-scale { position: absolute; bottom: 12px; left: 14px; width: 11.57%; color: #fff; text-shadow: 0 1px 4px #162419, 0 0 3px #162419; }
