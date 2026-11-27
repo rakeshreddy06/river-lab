@@ -489,11 +489,10 @@
       };
       const maxT = Math.min(9500, this.distance * 5 + 2400);
       const step = Math.max(6, this.distance * 0.012);
-      let previous = null;
       for (let t = 25; t <= maxT; t += step) {
         const hit = sample(t);
         if (hit && hit.gap <= 0) {
-          if (!previous && hit.gap < -12) return null;
+          if (t === 25 && hit.gap < -12) return null;
           let upper = t;
           let lower = Math.max(25, t - step);
           for (let i = 0; i < 8; i++) {
@@ -505,7 +504,6 @@
           const res = sample(upper);
           return res ? { x: res.x, y: res.y } : null;
         }
-        previous = hit;
       }
       return null;
     }
