@@ -370,6 +370,12 @@
     controls.rain.value = button.dataset.rain;
     updateInput("rain");
   });
+  byId("surge").addEventListener("click", () => {
+    model.floodWave();
+    terrainChanged = true;
+    updateStats();
+    dirty = true;
+  });
   const soundButton = byId("sound");
   function syncSoundButton() {
     const active = weather.isSoundRunning();

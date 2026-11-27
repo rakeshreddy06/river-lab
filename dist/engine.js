@@ -26,7 +26,9 @@
   const landscapes = {
     valley: { seed: 3, relief: 92, slope: 24, bank: 1.0, width: 1.07, discharge: 32 },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
-    plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24 }
+    plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24 },
+    flood: { seed: 52, relief: 17, slope: 8, bank: 0.52, width: 1.78, discharge: 175, rain: 165, roughness: 0.028, depth: 1.55 },
+    flash: { seed: 41, relief: 148, slope: 42, bank: 2.1, width: 0.86, discharge: 210, rain: 140, roughness: 0.025, depth: 1.15, surgeHead: 2.6 }
   };
 
   function channelCenter(x, name) {
@@ -57,8 +59,8 @@
       this.outletY = (height - 1) * channelCenter(1, name);
       this.name = name;
       this.inflow = model.discharge;
-      this.rain = 75;
-      this.roughness = 0.035;
+      this.rain = model.rain ?? 75;
+      this.roughness = model.roughness ?? 0.035;
       this.time = 0;
       this.outflow = 0;
       this.waveSpeed = 6;
@@ -93,7 +95,10 @@
           const hills = 1.48 * model.relief * slope * (0.14 + 0.47 * folds + 0.42 * ridges + 0.15 * detail + 0.26 * ravine ** 3);
           bed[i] = 4 + model.slope * (1 - u) + bank + hills;
           const wet = x >= this.sourceX - 2;
-          const initialDepth = 0.85 + 0.11 * noise(u * 13, 7, model.seed);
+          const baseDepth = model.depth ?? 0.85;
+          const surge = model.surgeHead && u < 0.24 && channel < 2.2
+            ? model.surgeHead * (1 - u / 0.24) * clamp(1 - channel / 2.2, 0, 1) : 0;
+          const initialDepth = baseDepth + 0.11 * noise(u * 13, 7, model.seed) + surge;
           water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
           if (Math.abs(x - this.sourceX) <= 1 && Math.abs(y - this.sourceY) <= 1.4) {
             this.source.push(i);
@@ -219,6 +224,22 @@
       let sum = 0;
       for (const depth of this.water) sum += depth;
       return sum * this.cell ** 2;
+    }
+
+    floodWave(peak = 2.4, radius = 16) {
+      const { width, height, sourceX, sourceY, water, east } = this;
+      const cx = sourceX + 5;
+      for (let y = Math.max(0, Math.floor(sourceY - radius)); y <= Math.min(height - 1, sourceY + radius); y++) {
+        for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(width - 1, cx + radius); x++) {
+          const d = Math.hypot(x - cx, y - sourceY) / radius;
+          if (d >= 1) continue;
+          const i = y * width + x;
+          const added = peak * (1 - d ** 2) ** 2;
+          water[i] += added;
+          if (x < width - 1) east[i] += added * 3.2;
+        }
+      }
+      this.readFlow();
     }
 
     edit(x, y, radius, strength, tool) {

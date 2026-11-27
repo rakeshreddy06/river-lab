@@ -295,7 +295,7 @@
 
     fit(aspect) {
       const { width, height, name, bed } = this.model;
-      this.exaggeration = name === "canyon" ? 1.05 : 1.43;
+      this.exaggeration = name === "canyon" || name === "flash" ? 1.05 : 1.43;
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -529,7 +529,7 @@
         this.hasGround = true;
       }
       gl.uniform1f(uniforms.uMaterial, Number(Boolean(this.hasGround)));
-      gl.uniform1f(uniforms.uRain, Math.sqrt(model.rain / 180));
+      gl.uniform1f(uniforms.uRain, Math.min(1, Math.sqrt(model.rain / 180)));
       gl.uniform3fv(uniforms.uRight, camera.right);
       gl.uniform3fv(uniforms.uUp, camera.up);
       gl.uniform3fv(uniforms.uEye, camera.eye);
@@ -537,7 +537,7 @@
       gl.uniform2fv(uniforms.uOffset, camera.offset);
       gl.uniform1f(uniforms.uRelief, camera.exaggeration);
       gl.uniform1f(uniforms.uTime, model.time);
-      gl.uniform1f(uniforms.uPreset, Number(model.name === "canyon"));
+      gl.uniform1f(uniforms.uPreset, Number(model.name === "canyon" || model.name === "flash"));
       gl.uniform1i(uniforms.uLayer, view === "flow" ? 1 : view === "depth" ? 2 : 0);
       gl.uniform3f(uniforms.uBrush, pointer?.x ?? 0, pointer?.y ?? 0, pointer ? radius : 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);

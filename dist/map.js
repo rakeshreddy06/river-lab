@@ -57,7 +57,7 @@
       const { scale } = this;
       const pixels = this.landImage.data;
       const [left, top, right, bottom] = region;
-      const earth = name === "canyon" ? 12 : 0;
+      const earth = name === "canyon" || name === "flash" ? 12 : 0;
       for (let py = top; py < bottom; py++) {
         const y = clamp(py / scale - 0.375, 0, height - 1);
         const iy = Math.min(height - 2, Math.floor(y));
@@ -75,7 +75,7 @@
           const lighting = (0.86 + 0.11 * dx + 0.17 * dy) / Math.sqrt(1 + 0.0625 * (dx ** 2 + dy ** 2));
 
           // Contour width follows the local slope so lines remain legible on steep ground.
-          const interval = name === "plain" ? 2.5 : 6;
+          const interval = name === "plain" || name === "flood" ? 2.5 : 6;
           const level = elevation / interval;
           const thickness = clamp(Math.hypot(dx, dy) / interval / scale * 0.75, 0.009, 0.25);
           const contour = 1 - clamp(Math.abs(level - Math.round(level)) / thickness, 0, 1);

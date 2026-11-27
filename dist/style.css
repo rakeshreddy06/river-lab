@@ -185,7 +185,7 @@ kbd { padding: 1px 4px; border-radius: 3px; background: #edf0e8; }
 .map.panning #surface:active { cursor: grabbing; }
 .sound-toggle { min-height: 30px; }
 .weather-presets { margin: 4px 0 12px; }
-.weather-presets button { flex: 1; }
+.weather-presets button { flex: 1; padding-inline: 6px; }
 body.expanded .workspace { grid-template-columns: minmax(0, 1fr); }
 body.expanded .sidebar { grid-template-columns: repeat(auto-fit,minmax(min(245px,100%),1fr)); }
 body.expanded .tip { display: none; }

@@ -49,6 +49,8 @@
               <option value="valley">Meandering valley</option>
               <option value="canyon">Steep canyon</option>
               <option value="plain">Floodplain</option>
+              <option value="flood">River flood</option>
+              <option value="flash">Flash flood gorge</option>
             </select>
           </div>
           <div class="map-options">
@@ -118,18 +120,18 @@
         <section class="panel weather-panel">
           <div class="panel-heading"><h2>Weather</h2><button class="button sound-toggle" id="sound" aria-pressed="true">Sound on</button></div>
           <div class="segments weather-presets" aria-label="Rainfall presets">
-            <button data-rain="0">Clear</button><button data-rain="15">Rain</button><button data-rain="75" aria-pressed="true">Storm</button>
+            <button data-rain="0">Clear</button><button data-rain="15">Rain</button><button data-rain="75" aria-pressed="true">Storm</button><button data-rain="165">Flood</button>
           </div>
           <div class="slider-group">
             <div class="slider-label"><label for="rain">Rainfall</label><output for="rain" id="rain-value">75 mm/h</output></div>
-            <input id="rain" type="range" min="0" max="180" step="5" value="75">
+            <input id="rain" type="range" min="0" max="300" step="5" value="75">
           </div>
         </section>
         <section class="panel water-panel">
-          <div class="panel-heading"><h2>Water settings</h2></div>
+          <div class="panel-heading"><h2>Water settings</h2><button class="button sound-toggle" id="surge" title="Release a headwater flood wave">Flood wave</button></div>
           <div class="slider-group">
             <div class="slider-label"><label for="inflow">Inlet discharge</label><output for="inflow" id="inflow-value">32 m³/s</output></div>
-            <input id="inflow" type="range" min="0" max="110" value="32">
+            <input id="inflow" type="range" min="0" max="300" step="5" value="32">
             <div class="slider-label"><label for="roughness">Bed roughness</label><output for="roughness" id="roughness-value">0.035</output></div>
             <input id="roughness" type="range" min="0.015" max="0.100" step="0.005" value="0.035">
           </div>

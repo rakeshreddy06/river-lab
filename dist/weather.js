@@ -82,7 +82,7 @@ class WatershedWeather {
 
   soundLevel(rain, running) {
     if (!this.audio) return;
-    const level = this.enabled && running ? Math.sqrt(rain / 180) : 0;
+    const level = this.enabled && running ? Math.min(1, Math.sqrt(rain / 180)) : 0;
     this.rainGain.gain.setTargetAtTime(level * 0.16, this.audio.currentTime, 0.12);
     this.filter.frequency.setTargetAtTime(1400 + 4200 * level, this.audio.currentTime, 0.15);
     if (!level || rain < 40) this.stopThunder();
@@ -130,7 +130,7 @@ class WatershedWeather {
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const intensity = Math.sqrt(model.rain / 180);
+    const intensity = Math.min(1, Math.sqrt(model.rain / 180));
     if (!intensity) {
       this.reset();
       return;
