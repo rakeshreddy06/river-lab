@@ -24,7 +24,7 @@
   }
 
   const landscapes = {
-    valley: { seed: 3, gridWidth: 400, gridHeight: 400, cell: 125, relief: 160, slope: 36, bank: 1.3, width: 1.25, discharge: 12000, depth: 1.6, lakes: true },
+    valley: { seed: 3, gridWidth: 500, gridHeight: 500, cell: 100, relief: 195, slope: 42, bank: 1.4, width: 1.05, discharge: 16000, depth: 1.75, lakes: true },
     canyon: { seed: 18, relief: 156, slope: 37, bank: 2.3, width: 0.8, discharge: 46 },
     plain: { seed: 25, relief: 21, slope: 9, bank: 0.7, width: 1.5, discharge: 24, lakes: true },
     grandcanyon: { seed: 64, relief: 185, slope: 34, bank: 2.8, width: 0.78, discharge: 72 },
@@ -33,16 +33,17 @@
   };
 
   function channelCenter(x, name) {
-    const freq = name === "valley" ? 2.65 : 1.7;
+    const freq = name === "valley" ? 3.8 : 1.7;
     const bend = Math.sin(TAU * (freq * x - 0.15));
-    const riffle = Math.sin(TAU * (3.55 * x + 0.22));
-    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "valley" ? 0.165 : name === "plain" ? 0.157 : 0.13;
+    const riffle = Math.sin(TAU * ((name === "valley" ? 7.5 : 3.55) * x + 0.22));
+    const amplitude = name === "amazon" ? 0.205 : name === "grandcanyon" ? 0.165 : name === "plain" ? 0.157 : name === "valley" ? 0.11 : 0.13;
     const oxbow = name === "amazon" ? 0.042 * Math.sin(TAU * (2.6 * x + 0.1)) : 0;
-    return 0.31 + 0.41 * x + amplitude * bend + 0.036 * riffle + oxbow;
+    const base = name === "valley" ? 0.44 + 0.14 * x : 0.31 + 0.41 * x;
+    return base + amplitude * bend + 0.036 * riffle + oxbow;
   }
 
   class RiverEngine {
-    constructor(width = 400, height = 400, cell = 125) {
+    constructor(width = 500, height = 500, cell = 100) {
       this.allocate(width, height);
       this.cell = cell;
       this.reset();
@@ -81,18 +82,39 @@
       const multiRiver = name === "valley";
       const northTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
         const u = x / (width - 1);
-        if (u > 0.50) return midline[x];
-        const t = clamp((u - 0.05) / 0.45, 0, 1);
-        const start = (0.12 + 0.035 * Math.sin(u * 21)) * (height - 1);
+        if (u > 0.52) return midline[x];
+        const t = clamp((u - 0.04) / 0.48, 0, 1);
+        const start = (0.12 + 0.03 * Math.sin(u * 26)) * (height - 1);
         return mix(start, midline[x], t * t);
       }) : null;
       const southTrib = multiRiver ? Array.from({ length: width }, (_, x) => {
         const u = x / (width - 1);
-        if (u > 0.72) return midline[x];
-        const t = clamp((u - 0.11) / 0.61, 0, 1);
-        const start = (0.87 + 0.035 * Math.cos(u * 18)) * (height - 1);
+        if (u > 0.68) return midline[x];
+        const t = clamp((u - 0.05) / 0.63, 0, 1);
+        const start = (0.87 + 0.035 * Math.cos(u * 24)) * (height - 1);
         return mix(start, midline[x], t * t);
       }) : null;
+      const alpineTrib = multiRiver ? Array.from({ length: height }, (_, y) => {
+        const v = y / (height - 1);
+        const joinX = Math.round(0.76 * (width - 1));
+        const joinV = midline[joinX] / (height - 1);
+        if (v > joinV) return joinX;
+        const t = clamp((v - 0.04) / Math.max(0.05, joinV - 0.04), 0, 1);
+        const start = (0.48 + 0.04 * Math.sin(v * 25)) * (width - 1);
+        return mix(start, joinX, t * t);
+      }) : null;
+
+      this.inlets = multiRiver
+        ? [
+          { x: this.sourceX, y: this.sourceY, label: "Inlet 1" },
+          { x: Math.floor(0.05 * width), y: northTrib[Math.floor(0.05 * width)], label: "Inlet 2" },
+          { x: Math.floor(0.06 * width), y: southTrib[Math.floor(0.06 * width)], label: "Inlet 3" },
+          { x: Math.round(alpineTrib[Math.floor(0.05 * height)]), y: Math.floor(0.05 * height), label: "Inlet 4" }
+        ]
+        : [{ x: this.sourceX, y: this.sourceY, label: "Inlet" }];
+
+      const distScale = multiRiver ? 1.45 : height / 126;
+      const freqScale = multiRiver ? 2.25 : 1;
 
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
@@ -100,54 +122,58 @@
           const u = x / (width - 1);
           const v = y / (height - 1);
           const gradient = (midline[Math.min(width - 1, x + 1)] - midline[Math.max(0, x - 1)]) / 2;
-          const mainDist = Math.abs(y - midline[x]) / (height / 126 * Math.hypot(1, gradient));
+          const mainDist = Math.abs(y - midline[x]) / (distScale * Math.hypot(1, gradient));
           let distance = mainDist;
           let rightBank = y > midline[x] ? 1 : -1;
           let widthScale = 1;
           if (multiRiver) {
-            if (u >= 0.05 && u <= 0.50) {
+            if (u >= 0.04 && u <= 0.52) {
               const gN = (northTrib[Math.min(width - 1, x + 1)] - northTrib[Math.max(0, x - 1)]) / 2;
-              const dN = Math.abs(y - northTrib[x]) / (height / 126 * Math.hypot(1, gN)) / 0.68;
-              if (dN < distance) { distance = dN; rightBank = y > northTrib[x] ? 1 : -1; widthScale = 0.68; }
+              const dN = Math.abs(y - northTrib[x]) / (distScale * Math.hypot(1, gN)) / 0.74;
+              if (dN < distance) { distance = dN; rightBank = y > northTrib[x] ? 1 : -1; widthScale = 0.74; }
             }
-            if (u >= 0.11 && u <= 0.72) {
+            if (u >= 0.05 && u <= 0.68) {
               const gS = (southTrib[Math.min(width - 1, x + 1)] - southTrib[Math.max(0, x - 1)]) / 2;
-              const dS = Math.abs(y - southTrib[x]) / (height / 126 * Math.hypot(1, gS)) / 0.64;
-              if (dS < distance) { distance = dS; rightBank = y > southTrib[x] ? 1 : -1; widthScale = 0.64; }
+              const dS = Math.abs(y - southTrib[x]) / (distScale * Math.hypot(1, gS)) / 0.72;
+              if (dS < distance) { distance = dS; rightBank = y > southTrib[x] ? 1 : -1; widthScale = 0.72; }
+            }
+            const joinX = Math.round(0.76 * (width - 1));
+            if (y >= Math.floor(0.04 * height) && y <= midline[joinX]) {
+              const gA = (alpineTrib[Math.min(height - 1, y + 1)] - alpineTrib[Math.max(0, y - 1)]) / 2;
+              const dA = Math.abs(x - alpineTrib[y]) / (distScale * Math.hypot(1, gA)) / 0.68;
+              if (dA < distance) { distance = dA; rightBank = x > alpineTrib[y] ? 1 : -1; widthScale = 0.68; }
             }
           }
-          const shelf = noise(u * 11, rightBank * 4, model.seed);
+          const shelf = noise(u * 11 * freqScale, rightBank * 4, model.seed);
           const channelWidth = model.width * (1.65 + 2.3 * shelf + 0.76 * noise(u * 40, rightBank, model.seed));
           const transverse = rightBank * distance / channelWidth;
           // Gravel bars divide the current and create shallow margins at bends.
-          const barPhase = u * 6.1 + 0.28 * Math.sin(u * 17);
+          const barPhase = u * 6.1 * freqScale + 0.28 * Math.sin(u * 17);
           const barCenter = 0.31 * Math.cos(u * 21);
           const bars = 1.55 * Math.max(0, Math.sin(barPhase * TAU)) ** 3
             * Math.exp(-((transverse - barCenter) ** 2) / 0.105);
           const channel = (distance / channelWidth) ** 2;
           const bank = model.bank * Math.min(2.3, channel) + bars;
-          const hillExtent = clamp((distance - channelWidth) / (multiRiver ? 28 : 36), 0, 1);
-          const folds = noise(9 * u, 7 * v, model.seed);
-          const ridges = noise(18 * u + 2 * folds, 13 * v, model.seed + 1);
-          const detail = noise(46 * u, 31 * v, model.seed + 2);
-          const macro = multiRiver ? 0.68 + 0.62 * noise(3.2 * u, 3.2 * v, model.seed + 9) : 1;
+          const hillExtent = clamp((distance - channelWidth) / (multiRiver ? 26 : 36), 0, 1);
+          const folds = noise(9 * freqScale * u, 7 * freqScale * v, model.seed);
+          const ridges = noise(18 * freqScale * u + 2 * folds, 13 * freqScale * v, model.seed + 1);
+          const detail = noise(46 * freqScale * u, 31 * freqScale * v, model.seed + 2);
+          const macro = multiRiver ? 0.58 + 0.74 * noise(4.5 * u, 4.5 * v, model.seed + 9) : 1;
           const slope = hillExtent ** (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 0.9 : 1.3);
-          const ravine = 1 - Math.abs(2 * noise(5.2 * u + folds, 4.8 * v + ridges, model.seed + 3) - 1);
-          const ridgeWeight = name === "himalayas" ? 0.52 * ravine ** 2 : 0.26 * ravine ** 3;
+          const ravine = 1 - Math.abs(2 * noise(5.2 * freqScale * u + folds, 4.8 * freqScale * v + ridges, model.seed + 3) - 1);
+          const ridgeWeight = name === "himalayas" ? 0.52 * ravine ** 2 : 0.34 * ravine ** 3;
           let hills = 1.48 * model.relief * macro * slope * (0.14 + 0.47 * folds + 0.42 * ridges + 0.15 * detail + ridgeWeight);
           if (name === "grandcanyon") hills += Math.sin(hills * 0.24) * 2.8;
-          bed[i] = 4 + model.slope * (1 - u) + bank + hills;
-          const inMain = x >= this.sourceX - 2;
-          const inTribN = multiRiver && u >= 0.05 && u <= 0.50 && widthScale === 0.68;
-          const inTribS = multiRiver && u >= 0.11 && u <= 0.72 && widthScale === 0.64;
-          const wet = inMain || inTribN || inTribS;
+          const northDrop = multiRiver ? 18 * Math.max(0, 0.55 - v) : 0;
+          bed[i] = 4 + model.slope * (1 - u) + northDrop + bank + hills;
+          const wet = x >= this.sourceX - 2 || widthScale < 1;
           const initialDepth = (model.depth ?? 0.85) + 0.11 * noise(u * 13, 7, model.seed);
           water[i] = wet ? Math.max(0, initialDepth - bank - hills) : 0;
-          const isMainSrc = Math.abs(x - this.sourceX) <= 1 && Math.abs(y - this.sourceY) <= 1.4;
-          const isTribNSrc = multiRiver && Math.abs(x - Math.floor(0.06 * width)) <= 1 && Math.abs(y - northTrib[Math.floor(0.06 * width)]) <= 1.4;
-          const isTribSSrc = multiRiver && Math.abs(x - Math.floor(0.12 * width)) <= 1 && Math.abs(y - southTrib[Math.floor(0.12 * width)]) <= 1.4;
-          if (isMainSrc || isTribNSrc || isTribSSrc) {
-            this.source.push(i);
+          for (const inlet of this.inlets) {
+            if (Math.abs(x - inlet.x) <= 1.2 && Math.abs(y - inlet.y) <= 1.4) {
+              this.source.push(i);
+              break;
+            }
           }
           // The downstream end of the domain is open around the channel mouth.
           if (x === width - 1 && Math.abs(y - this.outletY) <= height * 0.095) {
@@ -164,12 +190,14 @@
       const { width, height, bed, water } = this;
       const specs = name === "valley"
         ? [
-          { u: 0.18, yFrac: 0.30, rx: 16, ry: 14, depth: 5.2 },
-          { u: 0.31, side: 1, offset: 48, rx: 24, ry: 21, depth: 5.8 },
-          { u: 0.46, yFrac: 0.72, rx: 22, ry: 19, depth: 5.6 },
-          { u: 0.58, side: -1, offset: 52, rx: 26, ry: 22, depth: 6.2 },
-          { u: 0.75, side: 1, offset: 42, rx: 21, ry: 18, depth: 5.2 },
-          { u: 0.86, yFrac: 0.26, rx: 17, ry: 15, depth: 4.8 }
+          { u: 0.15, yFrac: 0.30, rx: 18, ry: 15, depth: 5.4 },
+          { u: 0.26, yFrac: 0.68, rx: 22, ry: 18, depth: 5.8 },
+          { u: 0.38, yFrac: 0.20, rx: 17, ry: 14, depth: 5.2 },
+          { u: 0.45, yFrac: 0.62, rx: 24, ry: 20, depth: 6.0 },
+          { u: 0.60, yFrac: 0.34, rx: 22, ry: 18, depth: 5.8 },
+          { u: 0.68, yFrac: 0.82, rx: 20, ry: 16, depth: 5.4 },
+          { u: 0.82, yFrac: 0.22, rx: 19, ry: 16, depth: 5.2 },
+          { u: 0.86, yFrac: 0.72, rx: 21, ry: 17, depth: 5.5 }
         ]
         : name === "amazon"
           ? [
@@ -352,17 +380,21 @@
     }
 
     floodWave(peak = 2.4, radius = 16) {
-      const { width, height, sourceX, sourceY, water, east } = this;
-      const cx = sourceX + 5;
-      const pulse = peak * (this.cell >= 50 ? 2.4 : 1);
-      for (let y = Math.max(0, Math.floor(sourceY - radius)); y <= Math.min(height - 1, sourceY + radius); y++) {
-        for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(width - 1, cx + radius); x++) {
-          const d = Math.hypot(x - cx, y - sourceY) / radius;
-          if (d >= 1) continue;
-          const i = y * width + x;
-          const added = pulse * (1 - d ** 2) ** 2;
-          water[i] += added;
-          if (x < width - 1) east[i] += added * 3.2;
+      const { width, height, water, east } = this;
+      const pulse = peak * (this.cell >= 50 ? 2.6 : 1);
+      const inlets = this.inlets?.length ? this.inlets : [{ x: this.sourceX, y: this.sourceY }];
+      for (const inlet of inlets) {
+        const cx = clamp(inlet.x + 4, 4, width - 5);
+        const cy = clamp(inlet.y, 4, height - 5);
+        for (let y = Math.max(0, Math.floor(cy - radius)); y <= Math.min(height - 1, cy + radius); y++) {
+          for (let x = Math.max(0, Math.floor(cx - radius)); x <= Math.min(width - 1, cx + radius); x++) {
+            const d = Math.hypot(x - cx, y - cy) / radius;
+            if (d >= 1) continue;
+            const i = y * width + x;
+            const added = pulse * (1 - d ** 2) ** 2;
+            water[i] += added;
+            if (x < width - 1) east[i] += added * 3.2;
+          }
         }
       }
       this.readFlow();

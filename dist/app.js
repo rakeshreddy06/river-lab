@@ -44,7 +44,7 @@
   };
 
   const weather = new WatershedWeather(byId("weather-fx"));
-  const wildlife = new MountainWildlife(44);
+  const wildlife = new MountainWildlife(80);
   const topbarCaption = document.querySelector(".topbar-caption");
   const mapScaleLabel = document.querySelector(".map-scale span");
   const weatherButtons = [...document.querySelectorAll("[data-rain]")];
@@ -141,16 +141,34 @@
     return reliefActive ? relief.camera.project(x, y) : [(x + 0.5) / model.width, (y + 0.5) / model.height];
   }
 
-  function placeMarker(id, x, y) {
+  function placeMarkerElement(marker, x, y) {
     const [u, v] = mapLocation(x, y);
-    const marker = byId(id);
     marker.style.left = u * 100 + "%";
     marker.style.top = v * 100 + "%";
+    marker.hidden = u < -0.02 || u > 1.02 || v < -0.02 || v > 1.02;
+  }
+
+  function syncInletMarkers() {
+    const overlay = viewport.querySelector(".map-overlay");
+    for (const extra of overlay.querySelectorAll(".inlet-extra")) extra.remove();
+    const base = byId("inlet");
+    const inlets = model.inlets?.length ? model.inlets : [{ x: model.sourceX, y: model.sourceY, label: "Inlet" }];
+    base.innerHTML = `<i></i> ${inlets[0].label}`;
+    for (let i = 1; i < inlets.length; i++) {
+      const el = document.createElement("div");
+      el.className = "map-marker inlet-extra";
+      el.innerHTML = `<i></i> ${inlets[i].label}`;
+      overlay.insertBefore(el, byId("outlet"));
+    }
   }
 
   function placeMapLabels() {
-    placeMarker("inlet", model.sourceX, model.sourceY);
-    placeMarker("outlet", model.width - 4, model.outletY);
+    const inlets = model.inlets?.length ? model.inlets : [{ x: model.sourceX, y: model.sourceY, label: "Inlet" }];
+    const markers = [byId("inlet"), ...viewport.querySelectorAll(".inlet-extra")];
+    for (let i = 0; i < inlets.length && i < markers.length; i++) {
+      placeMarkerElement(markers[i], inlets[i].x, inlets[i].y);
+    }
+    placeMarkerElement(byId("outlet"), model.width - 4, model.outletY);
     const reliefWidth = relief ? (2 * relief.camera.frame[0] / relief.camera.right[0]) * (model.cell / 4) : model.width * model.cell;
     const mapWidth = reliefActive ? reliefWidth : model.width * model.cell;
     const scaleMeters = model.cell >= 50 ? 5000 : model.cell >= 8 ? 250 : 100;
@@ -215,6 +233,7 @@
     controls.radius.value = macro ? 1000 : 28;
     for (const id of ["inflow", "rain", "roughness"]) controls[id].value = model[id];
     for (const id of Object.keys(controls)) updateInput(id);
+    syncInletMarkers();
     relief?.fit();
     updateScaleLabel();
     placeMapLabels();
@@ -486,7 +505,8 @@
     if (running) {
       const rate = model.cell / 4;
       lag = Math.min(0.4 * rate, lag + elapsed * timeScale * rate);
-      for (let step = 0; step < 12; step++) {
+      const maxSteps = model.size > 200000 ? 6 : 12;
+      for (let step = 0; step < maxSteps; step++) {
         const dt = model.stableStep();
         if (lag < dt) break;
         model.advance(dt);

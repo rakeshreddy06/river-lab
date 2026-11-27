@@ -29,11 +29,13 @@
     }
 
     resize() {
-      const { model, land, surface, scale } = this;
-      if (this.waterCanvas.width === model.width && this.waterCanvas.height === model.height) return;
+      const { model, land, surface } = this;
+      const nextScale = model.width >= 480 ? 3 : 4;
+      if (this.waterCanvas.width === model.width && this.waterCanvas.height === model.height && this.scale === nextScale) return;
+      this.scale = nextScale;
       for (const canvas of [land, surface]) {
-        canvas.width = model.width * scale;
-        canvas.height = model.height * scale;
+        canvas.width = model.width * this.scale;
+        canvas.height = model.height * this.scale;
       }
       this.landImage = this.terrain.createImageData(land.width, land.height);
       this.landDetail = new Float32Array(land.width * land.height);
