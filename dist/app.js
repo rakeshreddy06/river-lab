@@ -52,7 +52,6 @@
   const history = [];
   const toolButtons = [...document.querySelectorAll("[data-tool]")];
   const layerButtons = [...document.querySelectorAll("[data-view]")];
-  const cameraButtons = [...document.querySelectorAll("[data-camera]")];
   const speedButtons = [...document.querySelectorAll("[data-speed]")];
   let running = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let timeScale = 4;
@@ -194,9 +193,6 @@
     reliefCanvas.hidden = !reliefActive;
     map.land.hidden = reliefActive;
     if (reliefActive) relief.fit();
-    for (const button of cameraButtons) {
-      button.setAttribute("aria-pressed", String((button.dataset.camera === "relief") === reliefActive));
-    }
     pointer = null;
     stroke = null;
     dirty = true;
@@ -204,14 +200,10 @@
   }
 
   function initRelief() {
-    const button = cameraButtons.find((control) => control.dataset.camera === "relief");
     try {
       relief = new RiverRelief.ReliefMap(reliefCanvas, model);
-      button.disabled = false;
-      button.title = "3D terrain relief";
     } catch {
-      button.disabled = true;
-      button.title = "3D terrain requires WebGL 2";
+      relief = null;
     }
   }
 
@@ -526,12 +518,10 @@
   globalThis.riverGround?.addEventListener("load", () => { flatLandStale = true; dirty = true; });
   for (const id of Object.keys(controls)) controls[id].addEventListener("input", () => updateInput(id));
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.tool));
-  for (const button of cameraButtons) button.addEventListener("click", () => chooseCamera(button.dataset.camera === "relief"));
   reliefCanvas.addEventListener("webglcontextlost", (event) => {
     event.preventDefault();
     relief = null;
     chooseCamera(false);
-    cameraButtons.find((button) => button.dataset.camera === "relief").disabled = true;
   });
   reliefCanvas.addEventListener("webglcontextrestored", initRelief);
   for (const button of layerButtons) button.addEventListener("click", () => {
