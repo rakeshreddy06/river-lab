@@ -340,34 +340,48 @@
   class ReliefCamera {
     constructor(model) {
       this.model = model;
-      const azimuth = -0.18;
-      const tilt = 0.66;
-      const sin = Math.sin(azimuth);
-      const cos = Math.cos(azimuth);
+      this.azimuth = -0.18;
+      this.tilt = 0.66;
+      this.centerZ = 0;
+      this.updateBasis();
+    }
+
+    updateBasis() {
+      const sin = Math.sin(this.azimuth);
+      const cos = Math.cos(this.azimuth);
       this.right = [cos, -sin, 0];
-      this.up = [-sin * Math.cos(tilt), -cos * Math.cos(tilt), Math.sin(tilt)];
-      this.eye = [sin * Math.sin(tilt), cos * Math.sin(tilt), Math.cos(tilt)];
+      this.up = [-sin * Math.cos(this.tilt), -cos * Math.cos(this.tilt), Math.sin(this.tilt)];
+      this.eye = [sin * Math.sin(this.tilt), cos * Math.sin(this.tilt), Math.cos(this.tilt)];
     }
 
     fit(aspect) {
       const { width, height, name, bed } = this.model;
+      this.azimuth = -0.18;
+      this.tilt = 0.66;
+      this.updateBasis();
       this.exaggeration = name === "valley" ? 1.12
         : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
       let maxY = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
       for (let i = 0; i < bed.length; i++) {
         const x = (i % width - (width - 1) * 0.5) * 4;
         const y = (Math.floor(i / width) - (height - 1) * 0.5) * 4;
-        const top = [x, y, (bed[i] + 1) * this.exaggeration];
+        const z = (bed[i] + 1) * this.exaggeration;
+        const top = [x, y, z];
         const bottom = [x, y, -8 * this.exaggeration];
         const right = dot(this.right, top);
         minX = Math.min(minX, right);
         maxX = Math.max(maxX, right);
         minY = Math.min(minY, dot(this.up, bottom));
         maxY = Math.max(maxY, dot(this.up, top));
+        minZ = Math.min(minZ, -8 * this.exaggeration);
+        maxZ = Math.max(maxZ, z);
       }
+      this.centerZ = (minZ + maxZ) * 0.5;
       const halfWidth = (maxX - minX) * 0.5;
       const halfHeight = (maxY - minY) * 0.5;
       const frameWidth = Math.max(halfWidth / 0.94, halfHeight * aspect / 0.82);
@@ -376,6 +390,17 @@
       this.frame = this.fullFrame.map(size => size / this.zoom);
       this.home = [(maxX + minX) * 0.5, (maxY + minY) * 0.5];
       this.offset = [...this.home];
+    }
+
+    rotate(dAzimuth, dTilt) {
+      const relX = this.offset[0] - this.home[0];
+      const relY = this.offset[1] - this.home[1];
+      this.azimuth += dAzimuth;
+      this.tilt = clamp(this.tilt + dTilt, 0.24, 1.32);
+      this.updateBasis();
+      this.home = [0, this.centerZ * Math.sin(this.tilt)];
+      this.offset = [this.home[0] + relX, this.home[1] + relY];
+      this.pan(0, 0);
     }
 
     zoomAt(value, u = 0.5, v = 0.5) {

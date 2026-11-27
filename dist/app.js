@@ -68,6 +68,7 @@
   let terrainChanged = true;
   let flatLandStale = true;
   let panMode = false;
+  let rotateMode = false;
   let drag = null;
 
   function updateInput(id) {
@@ -130,6 +131,7 @@
   function chooseTool(next) {
     tool = next;
     setPan(false);
+    setRotate(false);
     for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
     instructions.textContent = tips[tool];
     controls.radius.disabled = tool === "inspect";
@@ -169,11 +171,13 @@
       placeMarkerElement(markers[i], inlets[i].x, inlets[i].y);
     }
     placeMarkerElement(byId("outlet"), model.width - 4, model.outletY);
-    const reliefWidth = relief ? (2 * relief.camera.frame[0] / relief.camera.right[0]) * (model.cell / 4) : model.width * model.cell;
+    const reliefWidth = relief ? 2 * relief.camera.frame[0] * (model.cell / 4) : model.width * model.cell;
     const mapWidth = reliefActive ? reliefWidth : model.width * model.cell;
     const scaleMeters = model.cell >= 50 ? 5000 : model.cell >= 8 ? 250 : 100;
     viewport.querySelector(".map-scale").style.width = clamp(scaleMeters * 100 / mapWidth, 4, 24) + "%";
     if (mapScaleLabel) mapScaleLabel.textContent = scaleMeters >= 1000 ? (scaleMeters / 1000) + " km" : scaleMeters + " m";
+    const compass = viewport.querySelector(".north i");
+    if (compass) compass.style.transform = reliefActive && relief ? `rotate(${-relief.camera.azimuth}rad)` : "";
   }
 
   function chooseCamera(useRelief) {
@@ -181,6 +185,7 @@
     viewport.classList.toggle("relief-view", reliefActive);
     byId("map-navigation").hidden = !reliefActive;
     setPan(false);
+    setRotate(false);
     reliefCanvas.hidden = !reliefActive;
     map.land.hidden = reliefActive;
     for (const button of cameraButtons) {
@@ -297,10 +302,21 @@
     }
   }
 
+  surface.addEventListener("contextmenu", (event) => {
+    if (reliefActive) event.preventDefault();
+  });
   surface.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary) return;
+    if (reliefActive && (event.button === 2 || (event.button === 0 && (rotateMode || event.altKey)))) {
+      drag = { mode: "rotate", x: event.clientX, y: event.clientY, id: event.pointerId };
+      surface.setPointerCapture(event.pointerId);
+      pointer = null;
+      dirty = true;
+      return;
+    }
+    if (event.button !== 0) return;
     if (reliefActive && (panMode || event.shiftKey)) {
-      drag = { x: event.clientX, y: event.clientY, id: event.pointerId };
+      drag = { mode: "pan", x: event.clientX, y: event.clientY, id: event.pointerId };
       surface.setPointerCapture(event.pointerId);
       pointer = null;
       dirty = true;
@@ -317,14 +333,18 @@
   surface.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
     if (drag && drag.id === event.pointerId) {
-      relief.camera.pan((drag.x - event.clientX) / surface.clientWidth, (event.clientY - drag.y) / surface.clientHeight);
+      if (drag.mode === "rotate") {
+        relief.camera.rotate((event.clientX - drag.x) * 0.007, (event.clientY - drag.y) * 0.005);
+      } else {
+        relief.camera.pan((drag.x - event.clientX) / surface.clientWidth, (event.clientY - drag.y) / surface.clientHeight);
+      }
       drag.x = event.clientX;
       drag.y = event.clientY;
       placeMapLabels();
       dirty = true;
       return;
     }
-    pointer = panMode ? null : pointAt(event);
+    pointer = (panMode || rotateMode) ? null : pointAt(event);
     dirty = true;
     if (!stroke || stroke.id !== event.pointerId) return;
     const start = stroke.point;
@@ -378,12 +398,31 @@
 
   function setPan(active) {
     panMode = active;
+    if (active) {
+      rotateMode = false;
+      byId("rotate").setAttribute("aria-pressed", "false");
+    }
     drag = null;
     pointer = null;
     stroke = null;
     byId("pan").setAttribute("aria-pressed", String(active));
-    viewport.classList.toggle("panning", active);
-    instructions.textContent = active ? "Drag to explore the watershed." : tips[tool];
+    viewport.classList.toggle("panning", active || rotateMode);
+    instructions.textContent = active ? "Drag to pan around the watershed." : (rotateMode ? "Drag to rotate and tilt the 3D view." : tips[tool]);
+    dirty = true;
+  }
+
+  function setRotate(active) {
+    rotateMode = active;
+    if (active) {
+      panMode = false;
+      byId("pan").setAttribute("aria-pressed", "false");
+    }
+    drag = null;
+    pointer = null;
+    stroke = null;
+    byId("rotate").setAttribute("aria-pressed", String(active));
+    viewport.classList.toggle("panning", active || panMode);
+    instructions.textContent = active ? "Drag to rotate and tilt the 3D view." : (panMode ? "Drag to pan around the watershed." : tips[tool]);
     dirty = true;
   }
 
@@ -395,10 +434,17 @@
     dirty = true;
   }
 
+  byId("rotate").addEventListener("click", () => setRotate(!rotateMode));
   byId("pan").addEventListener("click", () => setPan(!panMode));
   byId("zoom-in").addEventListener("click", () => zoom(relief.camera.zoom * 1.32));
   byId("zoom-out").addEventListener("click", () => zoom(relief.camera.zoom / 1.32));
-  byId("overview").addEventListener("click", () => zoom(1));
+  byId("overview").addEventListener("click", () => {
+    if (!reliefActive) return;
+    relief.fit();
+    relief.camera.zoomAt(1);
+    placeMapLabels();
+    dirty = true;
+  });
   surface.addEventListener("wheel", event => {
     if (!reliefActive || event.ctrlKey) return;
     event.preventDefault();
