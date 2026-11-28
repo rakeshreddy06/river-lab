@@ -228,7 +228,7 @@
     south.fill(0);
     sediment.fill(0);
 
-    // 1. Monumental, smooth Himalayan ranges with lush green foothills, varied slopes, and snow-capped summits.
+    // 1. Lush rolling mountain ranges, wooded foothills, steep gorges, and varied valleys.
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const u = x / (width - 1);
@@ -236,17 +236,16 @@
         const warpX = u + 0.12 * (fbm(u * 2.8, v * 2.4, seed + 30) - 0.5);
         const warpY = v + 0.12 * (fbm(u * 2.8 + 5.2, v * 2.4 + 1.8, seed + 40) - 0.5);
 
-        const ridge = ridged(warpX * 3.3, warpY * 2.0, seed);
+        const ridge = ridged(warpX * 3.0, warpY * 1.9, seed);
         const massif = fbm(warpX * 2.6, warpY * 1.7, seed + 10);
         const zone = fbm(u * 2.2 + 3.1, v * 1.6 + 7.4, seed + 50);
         const detail = fbm(u * 12, v * 8, seed + 20);
 
-        // High snowy peaks in W/NW/N/S, lush green lower valleys & coastal plains in the east.
-        const westLift = 72 * (1 - u) ** 1.15;
-        const rimLift = 48 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.28);
-        const zoneScale = 0.45 + 0.85 * zone;
-        const peaks = (165 * ridge + 52 * massif + 14 * detail) * zoneScale * (0.42 + 0.58 * (1 - 0.35 * u));
-        bed[y * width + x] = 8 + westLift + rimLift + peaks;
+        const westLift = 58 * (1 - u) ** 1.15;
+        const rimLift = 36 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.28);
+        const zoneScale = 0.42 + 0.82 * zone;
+        const hills = (95 * ridge + 76 * massif + 14 * detail) * zoneScale * (0.45 + 0.55 * (1 - 0.32 * u));
+        bed[y * width + x] = 8 + westLift + rimLift + hills;
       }
     }
 
