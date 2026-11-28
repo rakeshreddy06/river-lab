@@ -37,13 +37,13 @@
       const n = 1 - Math.abs(2 * noise(x * freq, y * freq, seed + o * 7) - 1);
       sum += n * n * amp;
       freq *= 2.0;
-      amp *= 0.45;
+      amp *= 0.46;
     }
     return sum;
   }
 
   const landscapes = {
-    valley: { seed: 7, gridWidth: 768, gridHeight: 432, cell: 125, discharge: 28000, depth: 2.2 }
+    valley: { seed: 7, gridWidth: 768, gridHeight: 432, cell: 125, discharge: 30000, depth: 2.4 }
   };
 
   function routeValleyPath(bed, width, height, start, goals) {
@@ -117,8 +117,8 @@
         const nIdx = ny * cw + nx;
         const nBed = bed[Math.min(height - 1, ny * 4) * width + Math.min(width - 1, nx * 4)];
         const climb = Math.max(0, nBed - curBed);
-        const meander = 0.25 * (0.5 + 0.5 * Math.sin(nx * 0.22 + ny * 0.20));
-        const stepCost = dist * (0.4 + meander + 0.03 * nBed + climb * climb * 0.22);
+        const meander = 0.28 * (0.5 + 0.5 * Math.sin(nx * 0.22 + ny * 0.22));
+        const stepCost = dist * (0.35 + meander + 0.025 * nBed + climb * climb * 0.25);
         const nextCost = cost[cur] + stepCost;
         if (nextCost < cost[nIdx]) {
           cost[nIdx] = nextCost;
@@ -138,14 +138,12 @@
     raw.reverse();
     if (raw.length > 0) raw[0] = { x: start.x, y: start.y };
 
-    // Smooth waypoints into graceful mountain valley curves.
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       for (let i = 1; i < raw.length - 1; i++) {
         raw[i].x = 0.25 * raw[i - 1].x + 0.5 * raw[i].x + 0.25 * raw[i + 1].x;
         raw[i].y = 0.25 * raw[i - 1].y + 0.5 * raw[i].y + 0.25 * raw[i + 1].y;
       }
     }
-    // Add broad, natural S-bend river meanders.
     const bent = [];
     for (let i = 0; i < raw.length; i++) {
       const prev = raw[Math.max(0, i - 1)];
@@ -156,7 +154,7 @@
       const nx = -ty / len;
       const ny = tx / len;
       const fade = Math.sin(Math.PI * (i / Math.max(1, raw.length - 1)));
-      const sway = fade * 12 * Math.sin(i * 0.28);
+      const sway = fade * 13 * Math.sin(i * 0.30);
       bent.push({
         x: clamp(raw[i].x + nx * sway, 3, width - 4),
         y: clamp(raw[i].y + ny * sway, 3, height - 4)
@@ -187,7 +185,7 @@
         }
       }
       if (!Number.isFinite(sill)) continue;
-      const surface = sill + 0.55;
+      const surface = sill + 0.6;
 
       for (let y = cy - site.ry - 6; y <= cy + site.ry + 6; y++) {
         for (let x = cx - site.rx - 6; x <= cx + site.rx + 6; x++) {
@@ -228,56 +226,61 @@
     south.fill(0);
     sediment.fill(0);
 
-    // 1. Lush rolling mountain ranges, wooded foothills, steep gorges, and varied valleys.
+    // 1. Swiss Amphitheater: towering alpine mountain range in the north/back,
+    // descending through dramatic sculpted valleys into low rolling emerald hills in front
+    // so EVERY river, waterfall, lake, and merge is 100% visible from the front camera!
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const u = x / (width - 1);
         const v = y / (height - 1);
-        const warpX = u + 0.12 * (fbm(u * 2.8, v * 2.4, seed + 30) - 0.5);
-        const warpY = v + 0.12 * (fbm(u * 2.8 + 5.2, v * 2.4 + 1.8, seed + 40) - 0.5);
+        const warpX = u + 0.10 * (fbm(u * 2.8, v * 2.2, seed + 30) - 0.5);
+        const warpY = v + 0.10 * (fbm(u * 2.8 + 5.2, v * 2.2 + 1.8, seed + 40) - 0.5);
 
-        const ridge = ridged(warpX * 3.0, warpY * 1.9, seed);
-        const massif = fbm(warpX * 2.6, warpY * 1.7, seed + 10);
-        const zone = fbm(u * 2.2 + 3.1, v * 1.6 + 7.4, seed + 50);
-        const detail = fbm(u * 12, v * 8, seed + 20);
+        const ridge = ridged(warpX * 3.8, warpY * 2.2, seed);
+        const massif = fbm(warpX * 2.8, warpY * 1.8, seed + 10);
+        const detail = fbm(u * 14, v * 9, seed + 20);
 
-        const westLift = 58 * (1 - u) ** 1.15;
-        const rimLift = 36 * Math.max(0, Math.abs(v - 0.5) * 2 - 0.28);
-        const zoneScale = 0.42 + 0.82 * zone;
-        const hills = (95 * ridge + 76 * massif + 14 * detail) * zoneScale * (0.45 + 0.55 * (1 - 0.32 * u));
-        bed[y * width + x] = 8 + westLift + rimLift + hills;
+        // Tall majestic Swiss Alps along the back (v -> 0), open low green foothills in front (v -> 1).
+        const backBackdrop = Math.pow(clamp(1 - v * 1.08, 0, 1), 1.45);
+        const westSlope = 52 * (1 - u) ** 1.1;
+        const alpinePeaks = (185 * ridge + 70 * massif + 18 * detail) * (0.16 + 0.84 * backBackdrop);
+        const frontHills = 24 * massif * clamp((v - 0.65) / 0.35, 0, 1);
+        bed[y * width + x] = 8 + westSlope + alpinePeaks + frontHills;
       }
     }
 
-    // 2. Five well-spaced mountain inlets flowing through natural passes and merging into the main valley.
-    const outletY = Math.round(height * (0.44 + 0.12 * noise(seed * 0.37, 1.5, 99)));
+    // 2. Main valley river across the open emerald foreground + 4 steep mountain rivers
+    // tumbling straight down the front faces of the northern Swiss Alps!
+    const outletY = Math.round(height * 0.72);
     engine.outletY = outletY;
 
     const inlets = [
-      { x: Math.round(width * 0.05), y: Math.round(height * 0.48), label: "West", width: 8.5, depth: 2.8 },
-      { x: Math.round(width * 0.10), y: Math.round(height * 0.13), label: "NW", width: 6.2, depth: 2.2 },
-      { x: Math.round(width * 0.11), y: Math.round(height * 0.86), label: "SW", width: 6.2, depth: 2.2 },
-      { x: Math.round(width * 0.46), y: Math.round(height * 0.07), label: "North", width: 5.8, depth: 2.0 },
-      { x: Math.round(width * 0.58), y: Math.round(height * 0.92), label: "South", width: 5.8, depth: 2.0 }
+      { x: Math.round(width * 0.04), y: Math.round(height * 0.56), label: "West", width: 9.0, depth: 2.8 },
+      { x: Math.round(width * 0.16), y: Math.round(height * 0.10), label: "NW Peak", width: 6.4, depth: 2.2 },
+      { x: Math.round(width * 0.38), y: Math.round(height * 0.08), label: "North", width: 6.4, depth: 2.2 },
+      { x: Math.round(width * 0.60), y: Math.round(height * 0.09), label: "Alpine", width: 6.2, depth: 2.1 },
+      { x: Math.round(width * 0.80), y: Math.round(height * 0.11), label: "NE Peak", width: 6.0, depth: 2.0 }
     ];
     engine.inlets = inlets;
     engine.sourceX = inlets[0].x;
     engine.sourceY = inlets[0].y;
 
     const paths = [];
+    // Main river sweeps across the open valley from west to east in full view of the front camera.
     const mainPath = routeValleyPath(bed, width, height, inlets[0], [{ x: width - 2, y: outletY }]);
-    paths.push({ points: mainPath, width: inlets[0].width, depth: inlets[0].depth, startZ: 108, endZ: 6 });
+    paths.push({ points: mainPath, width: inlets[0].width, depth: inlets[0].depth, startZ: 88, endZ: 6 });
 
-    const tribStartZ = [148, 134, 152, 122];
+    // All 4 mountain rivers cascade steeply down from the high northern peaks into the main valley.
+    const tribStartZ = [176, 188, 172, 158];
     for (let k = 1; k < inlets.length; k++) {
       const subPath = routeValleyPath(bed, width, height, inlets[k], mainPath);
       const joinPt = subPath[subPath.length - 1];
       const joinU = joinPt.x / (width - 1);
-      const joinZ = mix(108, 6, joinU ** 0.95);
+      const joinZ = mix(88, 6, joinU ** 0.95);
       paths.push({ points: subPath, width: inlets[k].width, depth: inlets[k].depth, startZ: tribStartZ[k - 1], endZ: joinZ });
     }
 
-    // 3. Carve broad, smooth U/V-shaped scenic valleys with crisp waterfall drops along each river.
+    // 3. Carve open, front-facing sculpted valleys with steep cascades & waterfalls.
     const distGrid = new Float32Array(width * height).fill(1e6);
     const floorGrid = new Float32Array(width * height).fill(0);
     const depthGrid = new Float32Array(width * height).fill(0);
@@ -288,13 +291,13 @@
       const elev = new Float64Array(pts.length);
       for (let k = 0; k < pts.length; k++) {
         const t = k / Math.max(1, pts.length - 1);
-        const fall1 = 14 / (1 + Math.exp((t - 0.32) * 34));
-        const fall2 = 12 / (1 + Math.exp((t - 0.68) * 34));
-        const target = mix(p.startZ, p.endZ, t ** 0.95) + fall1 + fall2 - 13 * (1 - t);
-        elev[k] = k > 0 ? Math.min(elev[k - 1] - 0.12, target) : target;
+        const fall1 = (pi === 0 ? 12 : 20) / (1 + Math.exp((t - 0.34) * 32));
+        const fall2 = (pi === 0 ? 10 : 16) / (1 + Math.exp((t - 0.68) * 32));
+        const target = mix(p.startZ, p.endZ, t ** 0.92) + fall1 + fall2 - (pi === 0 ? 11 : 18) * (1 - t);
+        elev[k] = k > 0 ? Math.min(elev[k - 1] - 0.15, target) : target;
       }
 
-      const margin = Math.ceil(p.width * 5.2);
+      const margin = Math.ceil(p.width * 5.0);
       for (let k = 0; k < pts.length - 1; k++) {
         const ax = pts[k].x, ay = pts[k].y;
         const bx = pts[k + 1].x, by = pts[k + 1].y;
@@ -327,8 +330,8 @@
       for (let x = 0; x < width; x++) {
         const i = y * width + x;
         const normD = distGrid[i];
-        if (normD < 5.0) {
-          const valleyWall = clamp((normD - 0.95) / 4.05, 0, 1);
+        if (normD < 4.8) {
+          const valleyWall = clamp((normD - 0.95) / 3.85, 0, 1);
           const smoothWall = valleyWall * valleyWall * (3 - 2 * valleyWall);
           const channelBowl = 2.4 * Math.min(1.6, normD * normD);
           bed[i] = mix(floorGrid[i] + channelBowl, Math.max(bed[i], floorGrid[i] + 5), smoothWall);
@@ -348,19 +351,19 @@
       }
     }
 
-    // 4. Carve 7 prominent turquoise valley & glacial lakes directly along the rivers & confluences.
+    // 4. Carve 7 bright turquoise Swiss lakes at the confluences and mountain benches.
     const pickSite = (path, frac, rx, ry, depth) => {
       const pt = path.points[clamp(Math.floor(path.points.length * frac), 2, path.points.length - 3)];
       return { x: pt.x, y: pt.y, rx, ry, depth };
     };
     const lakeSites = [
-      pickSite(paths[0], 0.24, 28, 18, 5.8),
-      pickSite(paths[0], 0.54, 34, 21, 6.5),
-      pickSite(paths[0], 0.84, 30, 19, 6.0),
-      pickSite(paths[1], 0.48, 20, 14, 5.0),
-      pickSite(paths[2], 0.48, 22, 14, 5.0),
-      pickSite(paths[3], 0.48, 17, 19, 5.0),
-      pickSite(paths[4], 0.48, 17, 18, 4.8)
+      pickSite(paths[0], 0.24, 30, 18, 6.0),
+      pickSite(paths[0], 0.56, 36, 21, 6.5),
+      pickSite(paths[0], 0.86, 32, 19, 6.0),
+      pickSite(paths[1], 0.52, 18, 16, 4.8),
+      pickSite(paths[2], 0.50, 18, 16, 4.8),
+      pickSite(paths[3], 0.50, 18, 16, 4.8),
+      pickSite(paths[4], 0.50, 18, 16, 4.8)
     ];
     carveLakes(engine, lakeSites, seed);
   }

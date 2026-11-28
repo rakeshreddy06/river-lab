@@ -403,17 +403,16 @@
     fit(aspect) {
       const { width, height, name, bed } = this.model;
       this.aspect = aspect || 16 / 9;
-      this.azimuth = -0.22;
-      this.tilt = name === "valley" ? 0.90 : 0.78;
-      this.exaggeration = name === "valley" ? 1.25
-        : (name === "canyon" || name === "grandcanyon" || name === "himalayas" ? 1.05 : 1.43);
+      this.azimuth = -0.06;
+      this.tilt = 0.78;
+      this.exaggeration = 1.28;
       let sumZ = 0;
       for (let i = 0; i < bed.length; i += 16) sumZ += bed[i];
       const avgZ = (sumZ / Math.max(1, Math.ceil(bed.length / 16))) * this.exaggeration;
-      this.target = [0, 0, avgZ * 0.65];
+      this.target = [0, 60, avgZ * 0.55];
       const worldHalf = Math.max(width, height) * 2;
-      this.maxDist = worldHalf * 1.65;
-      this.zoom = 1.95;
+      this.maxDist = worldHalf * 1.60;
+      this.zoom = 1.55;
       this.distance = this.maxDist / this.zoom;
       this.updateBasis();
     }
